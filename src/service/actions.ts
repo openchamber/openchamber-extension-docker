@@ -8,6 +8,7 @@ import { AnswerError } from './inside.ts';
 import { startJob } from './jobs.ts';
 import type { Monitor } from './monitor.ts';
 import { forgetStorage } from './storage.ts';
+import { t } from '../shared/i18n.ts';
 import type { Job, PruneKind } from '../shared/types.ts';
 
 const MINUTE = 60_000;
@@ -15,24 +16,26 @@ const MINUTE = 60_000;
 export const CONTAINER_ACTIONS = ['start', 'stop', 'restart', 'pause', 'unpause', 'remove'] as const;
 export type ContainerAction = typeof CONTAINER_ACTIONS[number];
 
-const PRESENT: Record<ContainerAction, string> = {
-  start: 'Starting',
-  stop: 'Stopping',
-  restart: 'Restarting',
-  pause: 'Pausing',
-  unpause: 'Resuming',
-  remove: 'Removing',
+/** Semantic key and English source for each progress word; resolved when the job is made. */
+const PRESENT: Record<ContainerAction, [string, string]> = {
+  start: ['service.present.start', 'Starting'],
+  stop: ['service.present.stop', 'Stopping'],
+  restart: ['service.present.restart', 'Restarting'],
+  pause: ['service.present.pause', 'Pausing'],
+  unpause: ['service.present.resume', 'Resuming'],
+  remove: ['service.present.remove', 'Removing'],
 };
 
 export const containerAction = (monitor: Monitor, id: string, action: ContainerAction): Job => {
   const row = monitor.container(id);
   if (!row || !isContainerRef(row.id)) throw new AnswerError(404, 'This container is gone.');
   const argv = action === 'remove' ? ['docker', 'rm', '-f', '--', row.id] : ['docker', action, '--', row.id];
+  const [key, fallback] = PRESENT[action];
   return startJob({
     kind: 'container',
     target: row.id,
     action,
-    label: `${PRESENT[action]} ${row.name}`,
+    label: t('service.job.container', `${fallback} ${row.name}`, { action: t(key, fallback), name: row.name }),
     steps: [{ argv }],
     timeoutMs: 3 * MINUTE,
     onDone: () => {
@@ -53,18 +56,19 @@ export type StackRequest = {
   configFiles: string[];
 };
 
-const STACK_PRESENT: Record<StackAction, string> = {
-  up: 'Starting',
-  down: 'Taking down',
-  restart: 'Restarting',
-  stop: 'Stopping',
-  start: 'Starting',
+const STACK_PRESENT: Record<StackAction, [string, string]> = {
+  up: ['service.present.start', 'Starting'],
+  down: ['service.present.takingDown', 'Taking down'],
+  restart: ['service.present.restart', 'Restarting'],
+  stop: ['service.present.stop', 'Stopping'],
+  start: ['service.present.start', 'Starting'],
 };
 
 export const stackAction = async (monitor: Monitor, request: StackRequest): Promise<Job> => {
   const { action, project } = request;
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(project)) throw new AnswerError(400, 'That is not a Compose project name.');
-  const label = `${STACK_PRESENT[action]} ${project}`;
+  const [presentKey, present] = STACK_PRESENT[action];
+  const label = t('service.job.stack', `${present} ${project}`, { action: t(presentKey, present), name: project });
   const members = (await monitor.snapshot(null)).containers.filter((row) => row.compose?.project === project);
   const compose = await monitor.composeCommand();
   const done = (): void => {
@@ -119,7 +123,7 @@ export const pullImage = (monitor: Monitor, ref: string): Job => {
     kind: 'pull',
     target: clean,
     action: 'pull',
-    label: `Pulling ${clean}`,
+    label: t('service.job.pulling', 'Pulling {name}', { name: clean }),
     steps: [{ argv: ['docker', 'pull', clean] }],
     timeoutMs: 20 * MINUTE,
     onDone: () => {
@@ -129,18 +133,18 @@ export const pullImage = (monitor: Monitor, ref: string): Job => {
   });
 };
 
-const PRUNE: Record<PruneKind, { argv: string[]; label: string }> = {
-  images: { argv: ['docker', 'image', 'prune', '-a', '-f'], label: 'Removing unused images' },
-  'build-cache': { argv: ['docker', 'builder', 'prune', '-a', '-f'], label: 'Clearing the build cache' },
-  volumes: { argv: ['docker', 'volume', 'prune', '-a', '-f'], label: 'Removing unused volumes' },
-  containers: { argv: ['docker', 'container', 'prune', '-f'], label: 'Removing stopped containers' },
+const PRUNE: Record<PruneKind, { argv: string[]; label: string; key: string }> = {
+  images: { argv: ['docker', 'image', 'prune', '-a', '-f'], label: 'Removing unused images', key: 'service.prune.images' },
+  'build-cache': { argv: ['docker', 'builder', 'prune', '-a', '-f'], label: 'Clearing the build cache', key: 'service.prune.buildCache' },
+  volumes: { argv: ['docker', 'volume', 'prune', '-a', '-f'], label: 'Removing unused volumes', key: 'service.prune.volumes' },
+  containers: { argv: ['docker', 'container', 'prune', '-f'], label: 'Removing stopped containers', key: 'service.prune.containers' },
 };
 
 export const prune = (monitor: Monitor, kind: PruneKind): Job => startJob({
   kind: 'prune',
   target: kind,
   action: kind,
-  label: PRUNE[kind].label,
+  label: t(PRUNE[kind].key, PRUNE[kind].label),
   steps: [{ argv: PRUNE[kind].argv }],
   timeoutMs: 15 * MINUTE,
   onDone: () => {
@@ -157,7 +161,7 @@ export const removeResource = (kind: RemoveKind, ref: string, name: string): Job
     kind: 'remove',
     target: `${kind}:${ref}`,
     action: kind,
-    label: `Removing ${name}`,
+    label: t('service.job.removing', 'Removing {name}', { name }),
     steps: [{ argv: ['docker', kind, 'rm', '--', ref] }],
     timeoutMs: 2 * MINUTE,
     onDone: forgetStorage,
@@ -169,9 +173,9 @@ export const startEngine = (monitor: Monitor, name: string): Job => {
   if (!argv) throw new AnswerError(409, `This panel can't start ${name}; start it yourself.`);
   return startJob({
     kind: 'engine',
-    target: 'engine',
+    target: name,
     action: 'start',
-    label: `Starting ${name}`,
+    label: t('service.job.starting', 'Starting {name}', { name }),
     steps: [{ argv }],
     // A VM's first boot can take minutes; stopping `colima start` halfway leaves it half up.
     timeoutMs: 10 * MINUTE,

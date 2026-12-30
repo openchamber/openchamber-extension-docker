@@ -4,6 +4,7 @@ import { mountButton } from '@openchamber/sdk/ui';
 
 import { postJob } from '../shared/client.ts';
 import { el, setText, textButton } from '../shared/dom.ts';
+import { t } from '../shared/i18n.ts';
 import type { Snapshot } from '../shared/types.ts';
 import type { App } from './app.ts';
 
@@ -23,17 +24,17 @@ export type EngineView = { element: HTMLElement; update: (snapshot: Snapshot) =>
 export const createEngineView = (app: App, banner: HTMLElement, refresh: () => void): EngineView => {
   const title = el('div', 'title');
   const subtitle = el('div', 'subtitle');
-  const live = el('div', 'live stale', 'Paused');
+  const live = el('div', 'live stale', t('action.paused', 'Paused'));
   const head = el('div', 'head', '', [el('div', 'titles', '', [title, subtitle]), live]);
 
   const big = el('div', 'big');
   const text = el('div', 'muted');
   const commandText = el('span');
-  const command = el('div', 'command', '', [commandText, textButton('Copy', () => app.copy(commandText.textContent ?? '', 'Command copied'))]);
+  const command = el('div', 'command', '', [commandText, textButton(t('action.copy', 'Copy'), () => app.copy(commandText.textContent ?? '', t('toast.commandCopied', 'Command copied')))]);
   const buttons = el('div', 'buttons');
   const problem = el('div', 'problem');
   const output = el('div', 'output');
-  const footnote = el('div', 'muted', 'The panel checks again every few seconds.');
+  const footnote = el('div', 'muted', t('panel.engine.footnote', 'The panel checks again every few seconds.'));
   const card = el('div', 'engine-card', '', [big, text, command, buttons, output, problem, footnote]);
   const element = el('div', 'view', '', [head, banner, card]);
 
@@ -45,24 +46,24 @@ export const createEngineView = (app: App, banner: HTMLElement, refresh: () => v
     update: (snapshot) => {
       const { engine } = snapshot;
       setText(title, engine.name);
-      setText(subtitle, [engine.context ? `context ${engine.context}` : '', engine.endpoint ?? ''].filter(Boolean).join(' · '));
+      setText(subtitle, [engine.context ? t('panel.home.context', 'context {name}', { name: engine.context }) : '', engine.endpoint ?? ''].filter(Boolean).join(' · '));
       const job = snapshot.jobs.filter((row) => row.kind === 'engine').pop();
       const starting = engine.starting || (job?.state === 'done' && Date.now() - startedAt < STARTING_GRACE_MS);
       if (engine.starting) startedAt = startedAt || Date.now();
 
       if (engine.cliMissing) {
-        setText(big, 'Docker isn\'t installed');
-        setText(text, 'There is no docker command on this machine, or it isn\'t on the PATH OpenChamber runs with.');
+        setText(big, t('panel.engine.notInstalled', 'Docker isn\'t installed'));
+        setText(text, t('panel.engine.noCli', 'There is no docker command on this machine, or it isn\'t on the PATH OpenChamber runs with.'));
         command.hidden = true;
       } else if (starting) {
-        setText(big, `Starting ${engine.name}…`);
-        setText(text, 'This can take a minute. The containers show up here as soon as Docker answers.');
+        setText(big, t('panel.engine.starting', 'Starting {name}…', { name: engine.name }));
+        setText(text, t('panel.engine.startingHint', 'This can take a minute. The containers show up here as soon as Docker answers.'));
         command.hidden = true;
       } else {
-        setText(big, `${engine.name} isn't running`);
+        setText(big, t('panel.engine.notRunning', '{name} isn\'t running', { name: engine.name }));
         setText(text, engine.kind === 'unknown' || engine.kind === 'remote'
-          ? 'The docker command can\'t reach its daemon.'
-          : `Start it and the containers show up here.`);
+          ? t('panel.engine.noDaemon', 'The docker command can\'t reach its daemon.')
+          : t('panel.engine.startHint', 'Start it and the containers show up here.'));
         command.hidden = !engine.start;
         setText(commandText, engine.start?.display ?? '');
       }
@@ -79,11 +80,11 @@ export const createEngineView = (app: App, banner: HTMLElement, refresh: () => v
         buttonsKey = key;
         buttons.replaceChildren();
         if (engine.cliMissing) {
-          buttons.append(textButton('How to install Docker', () => app.openUrl('https://docs.docker.com/get-started/get-docker/'), 'primary'));
+          buttons.append(textButton(t('action.howToInstall', 'How to install Docker'), () => app.openUrl('https://docs.docker.com/get-started/get-docker/'), 'primary'));
         } else if (!starting) {
           if (engine.start?.canRun) {
             mountButton(buttons, {
-              label: `Start ${engine.name}`,
+              label: t('panel.engine.startButton', 'Start {name}', { name: engine.name }),
               size: 'sm',
               onClick: () => {
                 startedAt = Date.now();
@@ -91,7 +92,7 @@ export const createEngineView = (app: App, banner: HTMLElement, refresh: () => v
               },
             });
           }
-          buttons.append(textButton('Check again', refresh));
+          buttons.append(textButton(t('action.checkAgain', 'Check again'), refresh));
         }
       }
     },

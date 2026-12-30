@@ -22,6 +22,7 @@ import { Monitor } from './monitor.ts';
 import { normalizeTimestamp } from './parse.ts';
 import { projectStack, statusView } from './status-view.ts';
 import { readStorage } from './storage.ts';
+import { setLocale } from '../shared/format.ts';
 import type { PruneKind } from '../shared/types.ts';
 
 const port = Number(process.env.OPENCHAMBER_SERVICE_PORT);
@@ -83,6 +84,11 @@ const needsEngine = async (wantStats = false): Promise<void> => {
 };
 
 const route = async ({ method, path, query, body }: Request): Promise<Reply> => {
+  // The service builds the section's rows and every job label, so it needs the
+  // language the host asked with, exactly as a frame gets it in onReady.
+  // Requests without a locale keep the last one instead of resetting to English.
+  const locale = query.get('locale');
+  if (locale) setLocale(locale);
   const [first, second, third, fourth] = path;
 
   if (method === 'GET' && first === 'snapshot') {

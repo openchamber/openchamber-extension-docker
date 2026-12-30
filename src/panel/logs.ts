@@ -3,6 +3,7 @@
 import { containerChip } from '../shared/chip.ts';
 import { getJson, messageOf } from '../shared/client.ts';
 import { el } from '../shared/dom.ts';
+import { t } from '../shared/i18n.ts';
 import type { Container, LogEntry, LogsAnswer } from '../shared/types.ts';
 import type { App } from './app.ts';
 
@@ -67,17 +68,17 @@ export const createLogsTab = (app: App, getContainer: () => Container) => {
   let generation = 0;
 
   const field = el('input', 'field');
-  field.placeholder = 'Filter lines';
+  field.placeholder = t('logs.filterPlaceholder', 'Filter lines');
   field.type = 'search';
-  const liveToggle = el('button', 'toggle', 'Live');
-  const wrapToggle = el('button', 'toggle', 'Wrap');
-  const copy = el('button', 'tb', 'Copy');
-  const attach = el('button', 'tb primary', 'Attach to chat');
+  const liveToggle = el('button', 'toggle', t('action.live', 'Live'));
+  const wrapToggle = el('button', 'toggle', t('action.wrap', 'Wrap'));
+  const copy = el('button', 'tb', t('action.copy', 'Copy'));
+  const attach = el('button', 'tb primary', t('action.attach', 'Attach to chat'));
   for (const button of [liveToggle, wrapToggle, copy, attach]) button.type = 'button';
   const toolbar = el('div', 'toolbar', '', [el('span', 'grow', '', [field]), liveToggle, wrapToggle, copy, attach]);
   const code = el('div', 'code');
   const status = el('span', 'grow');
-  const older = el('button', 'linkish', 'Load older');
+  const older = el('button', 'linkish', t('action.loadOlder', 'Load older'));
   older.type = 'button';
   const foot = el('div', 'foot', '', [status, older]);
   const element = el('div', 'tab-body', '', [toolbar, code, foot]);
@@ -92,15 +93,23 @@ export const createLogsTab = (app: App, getContainer: () => Container) => {
     code.classList.toggle('wrap', wrap);
     const shown = filter ? entries.filter(matches).length : entries.length;
     status.textContent = error
-      || (loading && entries.length === 0 ? 'Reading logs…'
-        : `${filter ? `${shown} of ` : ''}${entries.length} lines${live ? ' · following live' : ''}${truncatedFront ? ' · older lines cut' : ''}`);
+      || (loading && entries.length === 0
+        ? t('logs.reading', 'Reading logs…')
+        : t('logs.status', '{of}{count} lines{liveFlag}{olderFlag}', {
+          of: filter ? t('logs.of', '{shown} of ', { shown, count: entries.length }) : '',
+          count: entries.length,
+          liveFlag: live ? t('logs.following', ' · following live') : '',
+          olderFlag: truncatedFront ? t('logs.olderCut', ' · older lines cut') : '',
+        }));
     older.hidden = tail >= (TAILS[TAILS.length - 1] ?? 5_000) || entries.length < tail;
   };
 
   const repaint = (): void => {
     const stick = atBottom();
     const nodes = entries.filter(matches).map(lineNode);
-    if (nodes.length === 0) nodes.push(el('div', 'muted', loading ? 'Reading logs…' : filter ? 'No lines match.' : 'Nothing logged yet.'));
+    if (nodes.length === 0) nodes.push(el('div', 'muted', loading
+      ? t('logs.reading', 'Reading logs…')
+      : filter ? t('logs.noMatch', 'No lines match.') : t('logs.nothing', 'Nothing logged yet.')));
     code.replaceChildren(...nodes);
     if (stick) code.scrollTop = code.scrollHeight;
     paintStatus();
@@ -191,7 +200,7 @@ export const createLogsTab = (app: App, getContainer: () => Container) => {
   });
   copy.addEventListener('click', () => {
     const lines = entries.filter(matches).map((entry) => `${entry.t} ${entry.m}`).join('\n');
-    if (lines) app.copy(lines.slice(-32_000), filter ? 'Matching lines copied' : 'Logs copied');
+    if (lines) app.copy(lines.slice(-32_000), filter ? t('toast.matchingLinesCopied', 'Matching lines copied') : t('toast.logsCopied', 'Logs copied'));
   });
   attach.addEventListener('click', () => {
     attach.disabled = true;

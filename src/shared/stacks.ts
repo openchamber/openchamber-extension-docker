@@ -1,5 +1,6 @@
 // How containers are grouped and described, the same in every frame.
-import { ago, since } from './format.ts';
+import { ago, localSpan, since } from './format.ts';
+import { t } from './i18n.ts';
 import type { Container, PortBinding, ProjectInfo } from './types.ts';
 
 export type Stack = {
@@ -77,8 +78,10 @@ export const groupContainers = (containers: Container[], project: ProjectInfo | 
 
 /** A project stack with no containers: its file, not running, and how it would start. */
 export const notUpLine = (stack: Stack, compose: boolean): string => {
-  const file = stack.configFiles[0]?.split('/').pop() || 'compose file';
-  return compose ? `${file} · not running` : `${file} · not running · install Docker Compose to start it`;
+  const file = stack.configFiles[0]?.split('/').pop() || t('stacks.composeFile', 'compose file');
+  return compose
+    ? t('stacks.notUp', '{file} · not running', { file })
+    : t('stacks.notUpNoCompose', '{file} · not running · install Docker Compose to start it', { file });
 };
 
 /** The Compose service name inside a stack, the container name elsewhere. */
@@ -107,21 +110,25 @@ export const stateLine = (row: Container, now = Date.now()): string => {
   switch (row.state) {
     case 'running': {
       const up = since(row.startedAt, now);
-      if (up === 'seconds') return 'just started';
-      return up ? `up ${up}` : 'running';
+      if (up === 'seconds') return t('state.justStarted', 'just started');
+      return up ? t('state.up', 'up {span}', { span: localSpan(up) }) : t('state.running', 'running');
     }
     case 'restarting':
-      return row.restartCount > 0 ? `restarting · ${row.restartCount} restarts` : 'restarting';
+      return row.restartCount > 0
+        ? t('state.restarting', 'restarting · {count} restarts', { count: row.restartCount })
+        : t('state.restartingPlain', 'restarting');
     case 'paused':
-      return 'paused';
+      return t('state.paused', 'paused');
     case 'created':
-      return 'created, never started';
+      return t('state.created', 'created, never started');
     case 'removing':
-      return 'being removed';
+      return t('state.removing', 'being removed');
     default: {
       const when = ago(row.finishedAt, now);
-      const code = row.oomKilled ? 'out of memory' : `exited (${row.exitCode ?? '?'})`;
-      return when ? `${code} ${when}` : code;
+      const code = row.oomKilled
+        ? t('state.oom', 'out of memory')
+        : t('state.exited', 'exited ({code})', { code: row.exitCode ?? '?' });
+      return when ? t('state.exitedAgo', '{code} {when}', { code, when }) : code;
     }
   }
 };

@@ -2,17 +2,18 @@
 // Inspect as tabs of the same screen.
 import { postJob } from '../shared/client.ts';
 import { el, setText, textButton } from '../shared/dom.ts';
+import { t } from '../shared/i18n.ts';
 import { isUp, label, portUrl, stateLine, toneOf } from '../shared/stacks.ts';
 import type { Container } from '../shared/types.ts';
 import { armButton, type App, type Tab } from './app.ts';
 import { createFilesTab, createInspectTab, createShellTab, type TabView } from './inside.ts';
 import { createLogsTab } from './logs.ts';
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'logs', label: 'Logs' },
-  { id: 'files', label: 'Files' },
-  { id: 'shell', label: 'Shell' },
-  { id: 'inspect', label: 'Inspect' },
+const TABS: { id: Tab; key: string; label: string }[] = [
+  { id: 'logs', key: 'tab.logs', label: 'Logs' },
+  { id: 'files', key: 'tab.files', label: 'Files' },
+  { id: 'shell', key: 'tab.shell', label: 'Shell' },
+  { id: 'inspect', key: 'tab.inspect', label: 'Inspect' },
 ];
 
 export type ContainerView = {
@@ -20,6 +21,8 @@ export type ContainerView = {
   element: HTMLElement;
   update: (row: Container | undefined) => void;
   select: (tab: Tab) => void;
+  /** Keeps the open tab when the view is rebuilt for a new language. */
+  tab: () => Tab | null;
   dispose: () => void;
 };
 
@@ -29,7 +32,7 @@ export const createContainerView = (app: App, initial: Container, tab: Tab): Con
   const getContainer = (): Container => current;
 
   const back = textButton('‹', () => app.goHome(), 'back');
-  back.title = 'All containers';
+  back.title = t('panel.container.backTitle', 'All containers');
   const dot = el('span', 'dot');
   const title = el('div', 'title');
   const subtitle = el('div', 'subtitle');
@@ -40,7 +43,7 @@ export const createContainerView = (app: App, initial: Container, tab: Tab): Con
   segmented.setAttribute('role', 'tablist');
   const tabButtons = new Map<Tab, HTMLButtonElement>();
   for (const item of TABS) {
-    const button = el('button', '', item.label);
+    const button = el('button', '', t(item.key, item.label));
     button.type = 'button';
     button.setAttribute('role', 'tab');
     button.addEventListener('click', () => select(item.id));
@@ -77,7 +80,9 @@ export const createContainerView = (app: App, initial: Container, tab: Tab): Con
     title.replaceChildren(document.createTextNode(label(row)));
     if (row.compose) title.append(el('span', 'muted', `  ${row.compose.project}`));
     const ports = row.ports.filter((port) => port.protocol === 'tcp').map((port) => `:${port.hostPort}`).join(' ');
-    setText(subtitle, gone ? 'This container was removed.' : [row.image, job ? `${job.label}…` : stateLine(row), ports].filter(Boolean).join(' · '));
+    setText(subtitle, gone
+      ? t('panel.container.removed', 'This container was removed.')
+      : [row.image, job ? t('status.jobInFlight', '{label}…', { label: job.label }) : stateLine(row), ports].filter(Boolean).join(' · '));
     const key = gone ? 'gone' : `${row.state}/${job?.id ?? ''}/${ports}`;
     if (key === actionsKey) return;
     actionsKey = key;
@@ -85,14 +90,14 @@ export const createContainerView = (app: App, initial: Container, tab: Tab): Con
     if (gone || job) return;
     const act = (verb: string): void => app.run(() => postJob(app.host, `/containers/${row.id}/${verb}`));
     const web = row.ports.find((port) => port.protocol === 'tcp');
-    if (web && row.state === 'running') actions.append(textButton('Open', () => app.openUrl(portUrl(web))));
-    if (row.state === 'paused') actions.append(textButton('Resume', () => act('unpause'), 'primary'));
+    if (web && row.state === 'running') actions.append(textButton(t('action.open', 'Open'), () => app.openUrl(portUrl(web))));
+    if (row.state === 'paused') actions.append(textButton(t('action.resume', 'Resume'), () => act('unpause'), 'primary'));
     if (isUp(row)) {
-      if (row.state === 'running') actions.append(textButton('Restart', () => act('restart')));
-      actions.append(armButton('Stop', `Stop ${label(row)}?`, () => act('stop')));
+      if (row.state === 'running') actions.append(textButton(t('action.restart', 'Restart'), () => act('restart')));
+      actions.append(armButton(t('action.stop', 'Stop'), t('panel.container.stopQuestion', 'Stop {name}?', { name: label(row) }), () => act('stop')));
     } else {
-      actions.append(textButton('Start', () => act('start'), 'primary'));
-      actions.append(armButton('Remove', `Remove ${label(row)}?`, () => {
+      actions.append(textButton(t('action.start', 'Start'), () => act('start'), 'primary'));
+      actions.append(armButton(t('action.remove', 'Remove'), t('panel.container.removeQuestion', 'Remove {name}?', { name: label(row) }), () => {
         act('remove');
         app.goHome();
       }));
@@ -106,6 +111,7 @@ export const createContainerView = (app: App, initial: Container, tab: Tab): Con
     id: initial.id,
     element,
     select,
+    tab: () => active,
     update: (row) => {
       if (!row) {
         gone = true;

@@ -4,6 +4,7 @@ import { mountMenu, type MenuHandle, type MenuItem } from '@openchamber/sdk/ui';
 
 import { el, reconcile, setText, textButton } from '../shared/dom.ts';
 import { formatBytes, formatDisk, formatPercent, plural } from '../shared/format.ts';
+import { t } from '../shared/i18n.ts';
 import { groupContainers, isUp, label, needsAttention, notUpLine, portUrl, stateLine, toneOf, type Stack } from '../shared/stacks.ts';
 import type { Container, Snapshot } from '../shared/types.ts';
 import { armButton, type App } from './app.ts';
@@ -21,14 +22,14 @@ type RowView = {
 };
 
 const containerMenu = (row: Container): MenuItem[] => {
-  const items: MenuItem[] = [{ id: 'logs', label: 'Logs' }];
-  if (row.state === 'running') items.push({ id: 'files', label: 'Files' }, { id: 'shell', label: 'Shell' });
-  items.push({ id: 'inspect', label: 'Inspect' }, { separator: true });
-  if (row.state === 'running') items.push({ id: 'restart', label: 'Restart' }, { id: 'pause', label: 'Pause' }, { id: 'stop', label: 'Stop' });
-  else if (row.state === 'paused') items.push({ id: 'unpause', label: 'Resume' }, { id: 'stop', label: 'Stop' });
-  else if (row.state === 'restarting') items.push({ id: 'stop', label: 'Stop' });
-  else items.push({ id: 'start', label: 'Start' });
-  items.push({ separator: true }, { id: 'remove', label: 'Remove…', destructive: true });
+  const items: MenuItem[] = [{ id: 'logs', label: t('tab.logs', 'Logs') }];
+  if (row.state === 'running') items.push({ id: 'files', label: t('tab.files', 'Files') }, { id: 'shell', label: t('tab.shell', 'Shell') });
+  items.push({ id: 'inspect', label: t('tab.inspect', 'Inspect') }, { separator: true });
+  if (row.state === 'running') items.push({ id: 'restart', label: t('action.restart', 'Restart') }, { id: 'pause', label: t('action.pause', 'Pause') }, { id: 'stop', label: t('action.stop', 'Stop') });
+  else if (row.state === 'paused') items.push({ id: 'unpause', label: t('action.resume', 'Resume') }, { id: 'stop', label: t('action.stop', 'Stop') });
+  else if (row.state === 'restarting') items.push({ id: 'stop', label: t('action.stop', 'Stop') });
+  else items.push({ id: 'start', label: t('action.start', 'Start') });
+  items.push({ separator: true }, { id: 'remove', label: t('action.removeEllipsis', 'Remove…'), destructive: true });
   return items;
 };
 
@@ -100,7 +101,7 @@ const createRow = (app: App, initial: Container): RowView => {
     name.title = next.name;
     health.hidden = !next.health || next.state !== 'running';
     if (next.health) {
-      setText(health, next.health);
+      setText(health, t(`health.${next.health}`, next.health));
       health.className = `badge ${next.health === 'healthy' ? 'ok' : next.health === 'unhealthy' ? 'bad' : 'warn'}`;
     }
     const portKey = next.ports.map((port) => `${port.hostPort}/${port.protocol}`).join(',');
@@ -109,7 +110,9 @@ const createRow = (app: App, initial: Container): RowView => {
       ports.replaceChildren(...next.ports.slice(0, 3).map((port) => {
         const chip = el('button', port.protocol === 'tcp' ? 'port' : 'port plain', `:${port.hostPort}`);
         chip.type = 'button';
-        chip.title = port.protocol === 'tcp' ? `Open ${portUrl(port)} (container port ${port.containerPort})` : `${port.hostPort} → ${port.containerPort}/${port.protocol}`;
+        chip.title = port.protocol === 'tcp'
+          ? t('panel.row.portOpen', 'Open {url} (container port {port})', { url: portUrl(port), port: port.containerPort })
+          : `${port.hostPort} → ${port.containerPort}/${port.protocol}`;
         chip.addEventListener('click', (event) => {
           event.stopPropagation();
           if (port.protocol === 'tcp') app.openUrl(portUrl(port));
@@ -119,7 +122,7 @@ const createRow = (app: App, initial: Container): RowView => {
       if (next.ports.length > 3) ports.append(el('span', 'detail', `+${next.ports.length - 3}`));
     }
     const tone = toneOf(next);
-    setText(detail, job ? `${job.label}…` : `${next.compose ? '' : `${next.image} · `}${stateLine(next)}`);
+    setText(detail, job ? t('status.jobInFlight', '{label}…', { label: job.label }) : `${next.compose ? '' : `${next.image} · `}${stateLine(next)}`);
     detail.className = job ? 'detail busy' : tone === 'bad' ? 'detail bad' : 'detail';
     detail.title = `${next.image}\n${next.id.slice(0, 12)}`;
 
@@ -129,13 +132,13 @@ const createRow = (app: App, initial: Container): RowView => {
       actionKey = nextActionKey;
       action.replaceChildren();
       if (nextActionKey === 'remove') {
-        const button = textButton(`Remove ${label(next)}?`, () => {
+        const button = textButton(t('panel.container.removeQuestion', 'Remove {name}?', { name: label(next) }), () => {
           removeArmed = false;
           act('remove');
         }, 'armed');
         action.append(button);
       } else if (nextActionKey === 'start') {
-        action.append(textButton('Start', () => act('start'), 'primary'));
+        action.append(textButton(t('action.start', 'Start'), () => act('start'), 'primary'));
       }
     }
     const running = next.state === 'running';
@@ -154,11 +157,11 @@ const createRow = (app: App, initial: Container): RowView => {
     diag.hidden = !diagnosis;
     if (diagnosis) {
       diag.classList.toggle('pending', diagnosis.state === 'pending');
-      const text = diagnosis.state === 'pending' ? 'Reading the logs…' : diagnosis.text;
+      const text = diagnosis.state === 'pending' ? t('panel.home.readingLogs', 'Reading the logs…') : diagnosis.text;
       if (diag.dataset.text !== text) {
         diag.dataset.text = text;
         diag.replaceChildren(...withCode(text));
-        if (diagnosis.state === 'done') diag.append(el('span', 'muted', 'From the last log lines, by the Small Model'));
+        if (diagnosis.state === 'done') diag.append(el('span', 'muted', t('panel.home.diagnosisSource', 'From the last log lines, by the Small Model')));
       }
     }
   };
@@ -173,7 +176,7 @@ const createRow = (app: App, initial: Container): RowView => {
   };
 };
 
-const columns = (): HTMLElement => el('div', 'cols', '', [el('span'), el('span'), el('span'), el('span', 'cell', 'CPU'), el('span', 'cell', 'Memory'), el('span')]);
+const columns = (): HTMLElement => el('div', 'cols', '', [el('span'), el('span'), el('span'), el('span', 'cell', t('panel.home.cpuColumn', 'CPU')), el('span', 'cell', t('panel.home.memoryColumn', 'Memory')), el('span')]);
 
 /** A list of container rows that keeps its row views between refreshes. */
 const rowList = (app: App) => {
@@ -197,10 +200,10 @@ const stackTotals = (stack: Stack): { cpu: number | null; memory: number | null 
 };
 
 const stackSummary = (stack: Stack): string => {
-  if (stack.containers.length === 0) return 'not up';
-  if (stack.running === stack.containers.length) return `${stack.running} running`;
-  if (stack.running === 0) return 'stopped';
-  return `${stack.running}/${stack.containers.length} running`;
+  if (stack.containers.length === 0) return t('panel.home.stackNotUp', 'not up');
+  if (stack.running === stack.containers.length) return t('panel.home.stackRunning', '{count} running', { count: stack.running });
+  if (stack.running === 0) return t('panel.home.stackStopped', 'stopped');
+  return t('panel.home.stackPartial', '{running}/{total} running', { running: stack.running, total: stack.containers.length });
 };
 
 const stackRequest = (stack: Stack, action: string) => ({
@@ -215,18 +218,18 @@ const stackActions = (app: App, stack: Stack, compose: boolean): HTMLElement => 
   const box = el('span', 'stack-actions');
   const job = app.jobFor('stack', stack.project);
   if (job) {
-    box.append(el('span', 'detail busy', `${job.label}…`));
+    box.append(el('span', 'detail busy', t('status.jobInFlight', '{label}…', { label: job.label })));
     return box;
   }
   const run = (action: string): void => app.run(() => postJob(app.host, '/stacks', stackRequest(stack, action)));
   if (stack.running === 0) {
     // Without Compose a stack can only be started if its containers exist.
-    if (compose || stack.containers.length > 0) box.append(textButton('Up', () => run('up'), 'primary'));
+    if (compose || stack.containers.length > 0) box.append(textButton(t('action.up', 'Up'), () => run('up'), 'primary'));
   } else {
-    box.append(textButton('Restart', () => run('restart')));
+    box.append(textButton(t('action.restart', 'Restart'), () => run('restart')));
     box.append(compose
-      ? armButton('Down', `Take ${stack.project} down?`, () => run('down'))
-      : armButton('Stop', `Stop ${stack.project}?`, () => run('stop')));
+      ? armButton(t('action.down', 'Down'), t('panel.stack.takeDown', 'Take {project} down?', { project: stack.project }), () => run('down'))
+      : armButton(t('action.stop', 'Stop'), t('panel.stack.stopQuestion', 'Stop {project}?', { project: stack.project }), () => run('stop')));
   }
   return box;
 };
@@ -236,7 +239,7 @@ type ProjectView = { element: HTMLElement; update: (stack: Stack, snapshot: Snap
 const createProjectCard = (app: App): ProjectView => {
   const name = el('span', 'grow muted');
   const actions = el('span');
-  const head = el('div', 'section-head', '', [el('span', 'label', 'This project'), name, actions]);
+  const head = el('div', 'section-head', '', [el('span', 'label', t('panel.home.thisProject', 'This project')), name, actions]);
   const note = el('div', 'empty-note');
   const list = rowList(app);
   const cols = columns();
@@ -319,23 +322,23 @@ export type HomeView = { element: HTMLElement; update: (snapshot: Snapshot) => v
 export const createHome = (app: App, banner: HTMLElement): HomeView => {
   const title = el('div', 'title');
   const subtitle = el('div', 'subtitle');
-  const live = el('div', 'live', 'Live');
+  const live = el('div', 'live', t('action.live', 'Live'));
   const head = el('div', 'head', '', [el('div', 'titles', '', [title, subtitle]), live]);
 
   const projectBox = el('div', 'section');
   const projectViews = new Map<string, ProjectView>();
 
   const stacksList = el('div', 'list');
-  const stacksSection = el('section', 'section', '', [el('div', 'section-head', '', [el('span', 'label', 'Other stacks')]), stacksList]);
+  const stacksSection = el('section', 'section', '', [el('div', 'section-head', '', [el('span', 'label', t('panel.home.otherStacks', 'Other stacks'))]), stacksList]);
   const groupViews = new Map<string, GroupView>();
 
   const standalone = rowList(app);
-  const standaloneSection = el('section', 'section', '', [el('div', 'section-head', '', [el('span', 'label', 'Containers')]), columns(), standalone.element]);
+  const standaloneSection = el('section', 'section', '', [el('div', 'section-head', '', [el('span', 'label', t('panel.home.containers', 'Containers'))]), columns(), standalone.element]);
 
-  const nothing = el('div', 'empty-note', 'No containers yet. Start one with docker run or docker compose up and it shows up here.');
+  const nothing = el('div', 'empty-note', t('panel.home.noContainers', 'No containers yet. Start one with docker run or docker compose up and it shows up here.'));
 
-  const storageText = el('span', 'grow muted', 'Images, volumes, networks and disk space');
-  const storageLink = el('button', 'storage-link', '', [el('span', 'label', 'Storage'), storageText, el('span', 'muted', '›')]);
+  const storageText = el('span', 'grow muted', t('panel.home.storageHint', 'Images, volumes, networks and disk space'));
+  const storageLink = el('button', 'storage-link', '', [el('span', 'label', t('panel.home.storage', 'Storage')), storageText, el('span', 'muted', '›')]);
   storageLink.type = 'button';
   storageLink.addEventListener('click', () => app.openStorage());
 
@@ -372,13 +375,13 @@ export const createHome = (app: App, banner: HTMLElement): HomeView => {
     const cpu = running.reduce((sum, row) => sum + (row.cpu ?? 0), 0);
     const memory = running.reduce((sum, row) => sum + (row.memory ?? 0), 0);
     setText(subtitle, [
-      engine.context && engine.context !== 'default' ? `context ${engine.context}` : '',
-      `${plural(containers.length, 'container')}, ${running.length} running`,
+      engine.context && engine.context !== 'default' ? t('panel.home.context', 'context {name}', { name: engine.context }) : '',
+      t('panel.home.containerCount', `${plural(containers.length, 'container')}, ${running.length} running`, { count: containers.length, running: running.length }),
       running.length > 0 && snapshot.statsLive ? `${formatPercent(cpu)} CPU · ${formatBytes(memory)}` : '',
     ].filter(Boolean).join(' · '));
     subtitle.title = engine.endpoint ?? '';
     live.classList.remove('stale');
-    setText(live, 'Live');
+    setText(live, t('action.live', 'Live'));
 
     const groups = groupContainers(containers, snapshot.project);
     reconcile(projectBox, projectViews, groups.project, (stack) => stack.project, () => createProjectCard(app), (view, stack) => view.update(stack, snapshot));
@@ -407,4 +410,4 @@ export const createHome = (app: App, banner: HTMLElement): HomeView => {
   };
 };
 
-export const storageSummary = (total: number, reclaimable: number): string => `${formatDisk(total)}${reclaimable > 0 ? ` · ${formatDisk(reclaimable)} reclaimable` : ''}`;
+export const storageSummary = (total: number, reclaimable: number): string => `${formatDisk(total)}${reclaimable > 0 ? ` · ${t('panel.home.reclaimable', '{value} reclaimable', { value: formatDisk(reclaimable) })}` : ''}`;

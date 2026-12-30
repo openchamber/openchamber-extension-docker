@@ -5,6 +5,7 @@
 // `GuestStatusView` in @openchamber/sdk; the SDK this package builds against
 // predates it.
 import { formatBytes, setLocale } from '../shared/format.ts';
+import { t } from '../shared/i18n.ts';
 import { groupContainers, label, notUpLine, portUrl, stateLine, toneOf, type Stack, type Tone as StackTone } from '../shared/stacks.ts';
 import type { Job, Snapshot } from '../shared/types.ts';
 
@@ -44,17 +45,21 @@ const stackJob = (snapshot: Snapshot, stack: Stack, state: Job['state']): Job | 
 const controlsFor = (snapshot: Snapshot, stack: Stack | null): Control[] => {
   const { engine } = snapshot;
   if (!engine.running) {
-    return engine.start?.canRun && !engine.starting ? [{ kind: 'button', id: 'start-engine', label: `Start ${engine.name}` }] : [];
+    return engine.start?.canRun && !engine.starting
+      ? [{ kind: 'button', id: 'start-engine', label: t('status.startEngine', 'Start {name}', { name: engine.name }) }]
+      : [];
   }
   if (!stack) return [];
   const busy = Boolean(stackJob(snapshot, stack, 'running'));
   const compose = Boolean(snapshot.compose);
   if (stack.running === 0) {
-    return compose || stack.containers.length > 0 ? [{ kind: 'button', id: 'up', label: 'Up', disabled: busy }] : [];
+    return compose || stack.containers.length > 0
+      ? [{ kind: 'button', id: 'up', label: t('action.up', 'Up'), disabled: busy }]
+      : [];
   }
   return [
-    { kind: 'button', id: 'restart', label: 'Restart', disabled: busy },
-    { kind: 'button', id: compose ? 'down' : 'stop', label: compose ? 'Down' : 'Stop', disabled: busy },
+    { kind: 'button', id: 'restart', label: t('action.restart', 'Restart'), disabled: busy },
+    { kind: 'button', id: compose ? 'down' : 'stop', label: compose ? t('action.down', 'Down') : t('action.stop', 'Stop'), disabled: busy },
   ];
 };
 
@@ -65,24 +70,33 @@ const controlsFor = (snapshot: Snapshot, stack: Stack | null): Control[] => {
 const failureNote = (snapshot: Snapshot, stack: Stack): Row | null => {
   const failed = stackJob(snapshot, stack, 'failed');
   if (!failed) return null;
-  const last = failed.output.split('\n').map((text) => text.trim()).filter(Boolean).pop() ?? 'It failed.';
-  return { kind: 'note', id: 'job-failed', text: `${failed.label} failed: ${last}`, tone: 'error' };
+  const last = failed.output.split('\n').map((text) => text.trim()).filter(Boolean).pop() ?? t('client.itFailed', 'It failed.');
+  return {
+    kind: 'note',
+    id: 'job-failed',
+    text: t('status.jobFailed', '{label} failed: {last}', { label: failed.label, last }),
+    tone: 'error',
+  };
 };
 
 export const statusView = (snapshot: Snapshot, locale: string, now = Date.now()): StatusView => {
   setLocale(locale);
   const { engine } = snapshot;
   if (!engine.running) {
-    const text = engine.starting ? `Starting ${engine.name}…` : engine.cliMissing ? 'Docker isn\'t installed.' : `${engine.name} isn't running.`;
+    const text = engine.starting
+      ? t('status.engineStarting', 'Starting {name}…', { name: engine.name })
+      : engine.cliMissing
+        ? t('status.engineNotInstalled', 'Docker isn\'t installed.')
+        : t('status.engineNotRunning', '{name} isn\'t running.', { name: engine.name });
     return { rows: [{ kind: 'note', id: 'engine', text }], controls: controlsFor(snapshot, null) };
   }
   const stack = projectStack(snapshot);
   if (!stack) {
-    return { rows: [{ kind: 'note', id: 'empty', text: 'No Compose file or containers for this project.' }], controls: [] };
+    return { rows: [{ kind: 'note', id: 'empty', text: t('status.empty', 'No Compose file or containers for this project.') }], controls: [] };
   }
   const rows: Row[] = [];
   const running = stackJob(snapshot, stack, 'running');
-  if (running) rows.push({ kind: 'note', id: 'job', text: `${running.label}…` });
+  if (running) rows.push({ kind: 'note', id: 'job', text: t('status.jobInFlight', '{label}…', { label: running.label }) });
   const failed = failureNote(snapshot, stack);
   if (failed) rows.push(failed);
   if (stack.containers.length === 0) {
@@ -106,7 +120,11 @@ export const statusView = (snapshot: Snapshot, locale: string, now = Date.now())
     });
   }
   if (stack.containers.length > SHOWN) {
-    rows.push({ kind: 'note', id: 'more', text: `+${stack.containers.length - SHOWN} more in the Docker panel` });
+    rows.push({
+      kind: 'note',
+      id: 'more',
+      text: t('status.more', '+{count} more in the Docker panel', { count: stack.containers.length - SHOWN }),
+    });
   }
   return { rows, controls: controlsFor(snapshot, stack) };
 };

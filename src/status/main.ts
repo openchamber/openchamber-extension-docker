@@ -3,9 +3,10 @@
 import { connectHost, type GuestStatusControl } from '@openchamber/sdk';
 import { applyHostReady } from '@openchamber/sdk/ui';
 
-import { FAILURE_TEXT, failureOf, fetchSnapshot, isOnScreen, messageOf, onShown, postJob } from '../shared/client.ts';
+import { failureText, failureOf, fetchSnapshot, isOnScreen, messageOf, onShown, postJob } from '../shared/client.ts';
 import { el } from '../shared/dom.ts';
 import { formatBytes, setLocale } from '../shared/format.ts';
+import { t } from '../shared/i18n.ts';
 import { groupContainers, label, notUpLine, portUrl, stateLine, toneOf, type Stack } from '../shared/stacks.ts';
 import { BASE_STYLE, STATUS_STYLE } from '../shared/style.ts';
 import type { Job, PortBinding, Snapshot } from '../shared/types.ts';
@@ -23,6 +24,7 @@ document.head.append(style);
 let directory: string | null = null;
 let snapshot: Snapshot | null = null;
 let controlsSupported = false;
+let language = 'en';
 const ownJobs = new Set<string>();
 const reported = new Set<string>();
 
@@ -46,17 +48,17 @@ const publishControls = (): void => {
   if (!controlsSupported) return;
   const controls: GuestStatusControl[] = [];
   if (snapshot && !snapshot.engine.running && snapshot.engine.start?.canRun && !snapshot.engine.starting) {
-    controls.push({ kind: 'button', id: 'start-engine', label: `Start ${snapshot.engine.name}` });
+    controls.push({ kind: 'button', id: 'start-engine', label: t('status.startEngine', 'Start {name}', { name: snapshot.engine.name }) });
   }
   const stack = snapshot?.engine.running ? projectStack() : null;
   const busy = stack ? snapshot?.jobs.some((job) => job.kind === 'stack' && job.target === stack.project && job.state === 'running') : false;
   if (stack && snapshot) {
     const compose = Boolean(snapshot.compose);
     if (stack.running === 0) {
-      if (compose || stack.containers.length > 0) controls.push({ kind: 'button', id: 'up', label: 'Up', disabled: busy });
+      if (compose || stack.containers.length > 0) controls.push({ kind: 'button', id: 'up', label: t('action.up', 'Up'), disabled: busy });
     } else {
-      controls.push({ kind: 'button', id: 'restart', label: 'Restart', disabled: busy });
-      controls.push({ kind: 'button', id: compose ? 'down' : 'stop', label: compose ? 'Down' : 'Stop', disabled: busy });
+      controls.push({ kind: 'button', id: 'restart', label: t('action.restart', 'Restart'), disabled: busy });
+      controls.push({ kind: 'button', id: compose ? 'down' : 'stop', label: compose ? t('action.down', 'Down') : t('action.stop', 'Stop'), disabled: busy });
     }
   }
   const key = JSON.stringify(controls);
@@ -89,7 +91,7 @@ const line = (tone: string, name: string, detail: HTMLElement | string, value: s
 const portChip = (port: PortBinding): HTMLElement => {
   const chip = el('button', 'port', `:${port.hostPort}`);
   chip.type = 'button';
-  chip.title = `Open ${portUrl(port)}`;
+  chip.title = t('status.portOpen', 'Open {url}', { url: portUrl(port) });
   chip.addEventListener('click', () => {
     void host.openUrl(portUrl(port)).catch(() => undefined);
   });
@@ -103,17 +105,21 @@ const render = (): void => {
   const { engine } = snapshot;
   const nodes: HTMLElement[] = [];
   if (!engine.running) {
-    nodes.push(note(engine.starting ? `Starting ${engine.name}…` : engine.cliMissing ? 'Docker isn\'t installed.' : `${engine.name} isn't running.`));
+    nodes.push(note(engine.starting
+      ? t('status.engineStarting', 'Starting {name}…', { name: engine.name })
+      : engine.cliMissing
+        ? t('status.engineNotInstalled', 'Docker isn\'t installed.')
+        : t('status.engineNotRunning', '{name} isn\'t running.', { name: engine.name })));
   } else {
     const stack = projectStack();
     const job = stack ? snapshot.jobs.find((row) => row.kind === 'stack' && row.target === stack.project && row.state === 'running') : undefined;
     if (!stack) {
-      nodes.push(note('No Compose file or containers for this project.'));
+      nodes.push(note(t('status.empty', 'No Compose file or containers for this project.')));
     } else if (stack.containers.length === 0) {
       // A Compose file that isn't running is a fact about the project, not a problem.
-      nodes.push(note(job ? `${job.label}…` : notUpLine(stack, Boolean(snapshot.compose))));
+      nodes.push(note(job ? t('status.jobInFlight', '{label}…', { label: job.label }) : notUpLine(stack, Boolean(snapshot.compose))));
     } else {
-      if (job) nodes.push(note(`${job.label}…`));
+      if (job) nodes.push(note(t('status.jobInFlight', '{label}…', { label: job.label })));
       for (const row of stack.containers.slice(0, SHOWN)) {
         const tone = toneOf(row);
         const running = row.state === 'running';
@@ -123,7 +129,9 @@ const render = (): void => {
           : stateLine(row);
         nodes.push(line(tone, label(row), detail, running ? formatBytes(row.memory) : '', tone === 'bad'));
       }
-      if (stack.containers.length > SHOWN) nodes.push(el('div', 'more', `+${stack.containers.length - SHOWN} more in the Docker panel`));
+      if (stack.containers.length > SHOWN) {
+        nodes.push(el('div', 'more', t('status.more', '+{count} more in the Docker panel', { count: stack.containers.length - SHOWN })));
+      }
     }
   }
   root.replaceChildren(...nodes);
@@ -136,8 +144,13 @@ const reportJobs = (jobs: Job[]): void => {
     reported.add(job.id);
     if (!ownJobs.delete(job.id)) continue;
     if (job.state === 'failed') {
-      const last = job.output.split('\n').map((text) => text.trim()).filter(Boolean).pop() ?? 'It failed.';
-      void host.toast({ kind: 'error', message: `${job.label} failed: ${last}`, copy: job.output ? { text: job.output } : false, dismiss: true });
+      const last = job.output.split('\n').map((text) => text.trim()).filter(Boolean).pop() ?? t('client.itFailed', 'It failed.');
+      void host.toast({
+        kind: 'error',
+        message: t('status.jobFailed', '{label} failed: {last}', { label: job.label, last }),
+        copy: job.output ? { text: job.output } : false,
+        dismiss: true,
+      });
     }
   }
 };
@@ -151,7 +164,7 @@ const poll = async (): Promise<void> => {
     reportJobs(snapshot.jobs);
     render();
   } catch (error) {
-    root.replaceChildren(note(FAILURE_TEXT[failureOf(error)], true));
+    root.replaceChildren(note(failureText(failureOf(error)), true));
   } finally {
     inflight = false;
   }
@@ -177,12 +190,24 @@ host.onDirectory((next) => {
 let started = false;
 host.onReady((context) => {
   applyHostReady(context, document.documentElement);
-  setLocale(context.locale);
+  const next = context.locale ?? 'en';
+  setLocale(next);
   controlsSupported = context.features?.statusControls === true;
   directory = context.directory;
-  if (started) return;
+  if (started) {
+    // onReady is delivered again when the app language changes. This frame
+    // builds its rows on every render, so repainting is enough; the header
+    // controls are republished too.
+    if (language !== next) {
+      language = next;
+      controlsKey = '';
+      render();
+    }
+    return;
+  }
+  language = next;
   started = true;
-  root.replaceChildren(note('Reading…'));
+  root.replaceChildren(note(t('status.reading', 'Reading…')));
   void poll();
   setInterval(() => void poll(), POLL_MS);
   onShown(root, () => void poll());
