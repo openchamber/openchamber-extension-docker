@@ -3,14 +3,15 @@
 import { getJson, messageOf, postJob } from '../shared/client.ts';
 import { el, textButton } from '../shared/dom.ts';
 import { formatDisk, plural } from '../shared/format.ts';
+import { t } from '../shared/i18n.ts';
 import type { DiskCategory, ImageRow, StorageAnswer } from '../shared/types.ts';
 import { armButton, type App } from './app.ts';
 
-const CATEGORY: Record<DiskCategory['kind'], { label: string; color: string }> = {
-  images: { label: 'Images', color: 'var(--oc-primary)' },
-  'build-cache': { label: 'Build cache', color: 'var(--oc-info, var(--oc-success))' },
-  volumes: { label: 'Volumes', color: 'var(--oc-warning)' },
-  containers: { label: 'Stopped containers', color: 'var(--oc-muted)' },
+const CATEGORY: Record<DiskCategory['kind'], { key: string; label: string; color: string }> = {
+  images: { key: 'storage.category.images', label: 'Images', color: 'var(--oc-primary)' },
+  'build-cache': { key: 'storage.category.buildCache', label: 'Build cache', color: 'var(--oc-info, var(--oc-success))' },
+  volumes: { key: 'storage.category.volumes', label: 'Volumes', color: 'var(--oc-warning)' },
+  containers: { key: 'storage.category.stoppedContainers', label: 'Stopped containers', color: 'var(--oc-muted)' },
 };
 
 const ORDER: DiskCategory['kind'][] = ['images', 'build-cache', 'volumes', 'containers'];
@@ -20,32 +21,34 @@ const cleanupQuestion = (category: DiskCategory, answer: StorageAnswer): string 
   switch (category.kind) {
     case 'images': {
       const unused = answer.images.filter((image) => !image.used).length;
-      return `Remove ${plural(unused, 'unused image')}?`;
+      return t('storage.cleanupImages', `Remove ${plural(unused, 'unused image')}?`, { count: unused });
     }
     case 'volumes': {
       const unused = answer.volumes.filter((volume) => !volume.used).length;
-      return `Delete ${plural(unused, 'unused volume')} and their data?`;
+      return t('storage.cleanupVolumes', `Delete ${plural(unused, 'unused volume')} and their data?`, { count: unused });
     }
-    case 'containers':
-      return `Remove ${plural(category.total - category.active, 'stopped container')}?`;
+    case 'containers': {
+      const count = category.total - category.active;
+      return t('storage.cleanupContainers', `Remove ${plural(count, 'stopped container')}?`, { count });
+    }
     default:
-      return 'Clear the build cache?';
+      return t('storage.cleanupCache', 'Clear the build cache?');
   }
 };
 
 const imageName = (image: ImageRow): string => {
   if (image.dangling) return `<untagged> ${image.id.replace(/^sha256:/, '').slice(0, 12)}`;
-  return image.tag === '<none>' ? `${image.repository} (untagged)` : `${image.repository}:${image.tag}`;
+  return image.tag === '<none>' ? `${image.repository} ${t('storage.untagged', '(untagged)')}` : `${image.repository}:${image.tag}`;
 };
 
 export type StorageView = { element: HTMLElement; refresh: () => void; dispose: () => void };
 
 export const createStorage = (app: App, onSummary: (total: number, reclaimable: number) => void): StorageView => {
   const back = textButton('‹', () => app.goHome(), 'back');
-  const refreshButton = textButton('Refresh', () => void load());
-  const head = el('div', 'head', '', [back, el('div', 'titles', '', [el('div', 'title', 'Storage'), el('div', 'subtitle', 'Disk space Docker uses on this machine')]), refreshButton]);
+  const refreshButton = textButton(t('action.refresh', 'Refresh'), () => void load());
+  const head = el('div', 'head', '', [back, el('div', 'titles', '', [el('div', 'title', t('storage.title', 'Storage')), el('div', 'subtitle', t('storage.subtitle', 'Disk space Docker uses on this machine'))]), refreshButton]);
   const body = el('div', 'section');
-  body.append(el('div', 'message', 'Reading disk use… this can take a few seconds.'));
+  body.append(el('div', 'message', t('storage.reading', 'Reading disk use… this can take a few seconds.')));
   const element = el('div', 'view', '', [head, body]);
   let generation = 0;
   const open = new Set<string>();
@@ -71,22 +74,24 @@ export const createStorage = (app: App, onSummary: (total: number, reclaimable: 
       swatch.style.background = meta.color;
       const job = app.jobFor('prune', kind);
       const action = job
-        ? el('span', 'detail busy', `${job.label}…`)
+        ? el('span', 'detail busy', t('status.jobInFlight', '{label}…', { label: job.label }))
         : category.reclaimable > 0
-          ? armButton('Clean up', cleanupQuestion(category, answer), () => runJob('/storage/prune', { kind }))
+          ? armButton(t('action.cleanUp', 'Clean up'), cleanupQuestion(category, answer), () => runJob('/storage/prune', { kind }))
           : el('span');
       rows.push(el('div', 'disk-row', '', [
         swatch,
-        el('span', '', `${meta.label} `, [el('span', 'muted', `${formatDisk(category.size)}`)]),
-        el('span', 'muted num', category.reclaimable > 0 ? `${formatDisk(category.reclaimable)} free` : ''),
+        el('span', '', `${t(meta.key, meta.label)} `, [el('span', 'muted', `${formatDisk(category.size)}`)]),
+        el('span', 'muted num', category.reclaimable > 0 ? t('storage.free', '{value} free', { value: formatDisk(category.reclaimable) }) : ''),
         action,
       ]));
     }
     const summary = el('div', 'card', '', [
-      el('div', 'section-head', '', [el('span', 'label grow', 'Disk'), el('span', 'big num', formatDisk(total))]),
+      el('div', 'section-head', '', [el('span', 'label grow', t('storage.disk', 'Disk')), el('span', 'big num', formatDisk(total))]),
       bar,
       ...rows,
-      el('div', 'muted', reclaimable > 0 ? `${formatDisk(reclaimable)} can be freed. Each cleanup asks before it runs.` : 'Nothing to clean up.'),
+      el('div', 'muted', reclaimable > 0
+        ? t('storage.canBeFreed', '{value} can be freed. Each cleanup asks before it runs.', { value: formatDisk(reclaimable) })
+        : t('storage.nothingToClean', 'Nothing to clean up.')),
     ]);
 
     const list = (id: string, title: string, count: string, items: HTMLElement[], extra?: HTMLElement): HTMLElement => {
@@ -112,8 +117,8 @@ export const createStorage = (app: App, onSummary: (total: number, reclaimable: 
     };
 
     const pullField = el('input', 'field mono');
-    pullField.placeholder = 'Image to pull, such as postgres:17';
-    const pullForm = el('form', 'pull', '', [pullField, textButton('Pull', () => pullForm.requestSubmit(), 'primary')]);
+    pullField.placeholder = t('storage.imagePlaceholder', 'Image to pull, such as postgres:17');
+    const pullForm = el('form', 'pull', '', [pullField, textButton(t('action.pull', 'Pull'), () => pullForm.requestSubmit(), 'primary')]);
     pullForm.addEventListener('submit', (event) => {
       event.preventDefault();
       const ref = pullField.value.trim();
@@ -125,9 +130,9 @@ export const createStorage = (app: App, onSummary: (total: number, reclaimable: 
     const images = [...answer.images].sort((a, b) => Number(b.used) - Number(a.used) || b.size - a.size).map((image) => {
       const name = imageName(image);
       const job = app.jobFor('remove', `image:${image.id}`);
-      const action = job ? el('span', 'detail busy', 'Removing…')
-        : image.used ? el('span', 'badge ok', 'in use')
-          : armButton('Remove', `Remove ${name}?`, () => runJob('/image/remove', { ref: image.id, name }));
+      const action = job ? el('span', 'detail busy', t('storage.removing', 'Removing…'))
+        : image.used ? el('span', 'badge ok', t('storage.inUse', 'in use'))
+          : armButton(t('action.remove', 'Remove'), t('storage.removeQuestion', 'Remove {name}?', { name }), () => runJob('/image/remove', { ref: image.id, name }));
       return el('div', 'item', '', [
         el('div', 'who', '', [el('span', 'name mono', name), el('span', 'detail', image.createdSince)]),
         el('span', 'muted num', formatDisk(image.size)),
@@ -139,11 +144,11 @@ export const createStorage = (app: App, onSummary: (total: number, reclaimable: 
       // Anonymous volumes are named by a 64-character hash; twelve characters tell them apart.
       const anonymous = /^[0-9a-f]{64}$/.test(volume.name);
       const short = anonymous ? volume.name.slice(0, 12) : volume.name;
-      const action = job ? el('span', 'detail busy', 'Removing…')
-        : volume.used ? el('span', 'badge ok', 'in use')
-          : armButton('Delete', `Delete ${short} and its data?`, () => runJob('/volume/remove', { ref: volume.name, name: short }));
+      const action = job ? el('span', 'detail busy', t('storage.removing', 'Removing…'))
+        : volume.used ? el('span', 'badge ok', t('storage.inUse', 'in use'))
+          : armButton(t('action.delete', 'Delete'), t('storage.deleteQuestion', 'Delete {name} and its data?', { name: short }), () => runJob('/volume/remove', { ref: volume.name, name: short }));
       const item = el('div', 'item', '', [
-        el('div', 'who', '', [el('span', 'name mono', short), el('span', 'detail', [anonymous ? 'anonymous' : '', volume.driver, volume.project ? `from ${volume.project}` : ''].filter(Boolean).join(' · '))]),
+        el('div', 'who', '', [el('span', 'name mono', short), el('span', 'detail', [anonymous ? t('storage.anonymous', 'anonymous') : '', volume.driver, volume.project ? t('storage.from', 'from {project}', { project: volume.project }) : ''].filter(Boolean).join(' · '))]),
         el('span'),
         action,
       ]);
@@ -152,9 +157,9 @@ export const createStorage = (app: App, onSummary: (total: number, reclaimable: 
     });
     const networks = answer.networks.filter((network) => !network.builtIn).map((network) => {
       const job = app.jobFor('remove', `network:${network.id}`);
-      const action = job ? el('span', 'detail busy', 'Removing…')
-        : network.used ? el('span', 'badge ok', 'in use')
-          : armButton('Remove', `Remove ${network.name}?`, () => runJob('/network/remove', { ref: network.id, name: network.name }));
+      const action = job ? el('span', 'detail busy', t('storage.removing', 'Removing…'))
+        : network.used ? el('span', 'badge ok', t('storage.inUse', 'in use'))
+          : armButton(t('action.remove', 'Remove'), t('storage.removeQuestion', 'Remove {name}?', { name: network.name }), () => runJob('/network/remove', { ref: network.id, name: network.name }));
       return el('div', 'item', '', [el('div', 'who', '', [el('span', 'name', network.name), el('span', 'detail', network.driver)]), el('span'), action]);
     });
 
@@ -162,9 +167,9 @@ export const createStorage = (app: App, onSummary: (total: number, reclaimable: 
     const unusedVolumes = answer.volumes.filter((volume) => !volume.used).length;
     body.replaceChildren(
       summary,
-      list('images', 'Images', `${answer.images.length}${unusedImages ? ` · ${unusedImages} unused` : ''}`, images, pullForm),
-      list('volumes', 'Volumes', `${answer.volumes.length}${unusedVolumes ? ` · ${unusedVolumes} unused` : ''}`, volumes.length ? volumes : [el('div', 'empty-note', 'No volumes.')]),
-      list('networks', 'Networks', `${networks.length}`, networks.length ? networks : [el('div', 'empty-note', 'Only Docker\'s own bridge, host and none.')]),
+      list('images', t('storage.list.images', 'Images'), `${answer.images.length}${unusedImages ? t('storage.unused', ' · {count} unused', { count: unusedImages }) : ''}`, images, pullForm),
+      list('volumes', t('storage.list.volumes', 'Volumes'), `${answer.volumes.length}${unusedVolumes ? t('storage.unused', ' · {count} unused', { count: unusedVolumes }) : ''}`, volumes.length ? volumes : [el('div', 'empty-note', t('storage.noVolumes', 'No volumes.'))]),
+      list('networks', t('storage.list.networks', 'Networks'), `${networks.length}`, networks.length ? networks : [el('div', 'empty-note', t('storage.onlyBuiltIn', 'Only Docker\'s own bridge, host and none.'))]),
     );
   };
 

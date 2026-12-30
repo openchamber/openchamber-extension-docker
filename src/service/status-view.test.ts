@@ -58,4 +58,31 @@ describe('statusView', () => {
     expect(view.rows).toEqual([{ kind: 'note', id: 'engine', text: 'Colima isn\'t running.' }]);
     expect(view.controls).toEqual([{ kind: 'button', id: 'start-engine', label: 'Start Colima' }]);
   });
+
+  test('zh-CN translates the section the host draws, and zh-TW keeps English', () => {
+    const down = { name: 'Colima', running: false, starting: false, cliMissing: false, start: { canRun: true } } as Snapshot['engine'];
+    const chinese = statusView(snapshot({ engine: down }), 'zh-CN', NOW);
+    expect(chinese.rows).toEqual([{ kind: 'note', id: 'engine', text: 'Colima 未运行。' }]);
+    expect(chinese.controls).toEqual([{ kind: 'button', id: 'start-engine', label: '启动 Colima' }]);
+
+    const traditional = statusView(snapshot({ engine: down }), 'zh-TW', NOW);
+    expect(traditional.rows).toEqual([{ kind: 'note', id: 'engine', text: 'Colima isn\'t running.' }]);
+    expect(traditional.controls).toEqual([{ kind: 'button', id: 'start-engine', label: 'Start Colima' }]);
+  });
+
+  test('zh-CN translates the header controls and the row states', () => {
+    const view = statusView(snapshot({
+      containers: [container({ startedAt: '2026-10-23T11:58:00Z', ports: [] })],
+    }), 'zh-CN', NOW);
+    expect(view.controls.map((control) => control.label)).toEqual(['重启', '停止（Down）']);
+    expect(view.rows[0]).toMatchObject({ content: { kind: 'text', text: '运行 2 分钟' } });
+  });
+
+  test('the section says how many containers it left out, in the app language', () => {
+    const many = Array.from({ length: 7 }, (_, index) => container({ id: String(index).repeat(64) }));
+    const chinese = statusView(snapshot({ containers: many }), 'zh-CN', NOW);
+    expect(chinese.rows[chinese.rows.length - 1]).toEqual({ kind: 'note', id: 'more', text: '另有 1 项，见 Docker 面板' });
+    const english = statusView(snapshot({ containers: many }), 'en', NOW);
+    expect(english.rows[english.rows.length - 1]).toEqual({ kind: 'note', id: 'more', text: '+1 more in the Docker panel' });
+  });
 });

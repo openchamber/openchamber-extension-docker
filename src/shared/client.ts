@@ -1,15 +1,18 @@
 // Talking to the service, for every frame.
 import { HostRequestError, type HostClient } from '@openchamber/sdk';
 
+import { t } from './i18n.ts';
 import type { Job, Snapshot } from './types.ts';
 
 export type Failure = 'needs-approval' | 'paused' | 'service-failed' | 'unreachable';
 
-export const FAILURE_TEXT: Record<Failure, string> = {
-  'needs-approval': 'Allow the local service for Docker in Settings → Extensions.',
-  paused: 'Docker is paused in Settings → Extensions.',
-  'service-failed': 'The Docker service stopped. It starts again on the next refresh.',
-  unreachable: 'Could not reach the Docker service.',
+export const failureText = (failure: Failure): string => {
+  switch (failure) {
+    case 'needs-approval': return t('client.needsApproval', 'Allow the local service for Docker in Settings → Extensions.');
+    case 'paused': return t('client.paused', 'Docker is paused in Settings → Extensions.');
+    case 'service-failed': return t('client.serviceFailed', 'The Docker service stopped. It starts again on the next refresh.');
+    default: return t('client.unreachable', 'Could not reach the Docker service.');
+  }
 };
 
 export const failureOf = (error: unknown): Failure => {
@@ -43,10 +46,10 @@ const call = async <T>(host: HostClient, method: 'GET' | 'POST', path: string, q
   if (result.status !== 200) {
     const message = typeof parsed === 'object' && parsed !== null && typeof (parsed as { error?: unknown }).error === 'string'
       ? (parsed as { error: string }).error
-      : `The Docker service answered ${result.status}.`;
+      : t('client.answer', 'The Docker service answered {status}.', { status: result.status });
     throw new ServiceError(result.status, message);
   }
-  if (parsed === null) throw new ServiceError(502, 'The Docker service answered with something unexpected.');
+  if (parsed === null) throw new ServiceError(502, t('client.unexpected', 'The Docker service answered with something unexpected.'));
   return parsed as T;
 };
 
@@ -59,8 +62,8 @@ export const postJson = <T>(host: HostClient, path: string, body: unknown): Prom
 /** A message for a toast from whatever a call threw. */
 export const messageOf = (error: unknown): string => {
   if (error instanceof ServiceError) return error.message;
-  if (error instanceof HostRequestError) return FAILURE_TEXT[failureOf(error)];
-  return error instanceof Error ? error.message : 'Something went wrong.';
+  if (error instanceof HostRequestError) return failureText(failureOf(error));
+  return error instanceof Error ? error.message : t('client.somethingWrong', 'Something went wrong.');
 };
 
 export const fetchSnapshot = (host: HostClient, directory: string | null, stats: boolean): Promise<Snapshot> => {

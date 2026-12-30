@@ -706,27 +706,253 @@ var readStorage = async (containers) => {
   return answer;
 };
 
+// src/shared/i18n.ts
+var language = "en";
+var setLanguage = (locale) => {
+  language = locale === "zh-CN" ? "zh-CN" : "en";
+};
+var ZH_CN = {
+  "action.start": "启动",
+  "action.stop": "停止",
+  "action.restart": "重启",
+  "action.pause": "暂停",
+  "action.resume": "恢复",
+  "action.remove": "移除",
+  "action.removeEllipsis": "移除…",
+  "action.delete": "删除",
+  "action.up": "启动",
+  "action.down": "停止（Down）",
+  "action.refresh": "刷新",
+  "action.copy": "复制",
+  "action.pull": "拉取",
+  "action.cleanUp": "清理",
+  "action.open": "打开",
+  "action.inspect": "检查",
+  "action.checkAgain": "重试",
+  "action.loadOlder": "加载更早",
+  "action.attach": "附加到对话",
+  "action.howToInstall": "如何安装 Docker",
+  "action.copyPath": "复制路径",
+  "action.copyContents": "复制内容",
+  "action.copyJson": "复制 JSON",
+  "action.hidden": "隐藏",
+  "action.wrap": "自动换行",
+  "action.live": "实时",
+  "action.paused": "已暂停",
+  "tab.logs": "日志",
+  "tab.files": "文件",
+  "tab.shell": "终端",
+  "tab.inspect": "检查",
+  "toast.commandCopied": "命令已复制",
+  "toast.pathCopied": "路径已复制",
+  "toast.fileCopied": "文件已复制",
+  "toast.logsCopied": "日志已复制",
+  "toast.matchingLinesCopied": "匹配行已复制",
+  "toast.inspectJsonCopied": "检查 JSON 已复制",
+  "client.needsApproval": "请在「设置 → 扩展」中允许 Docker 的本地服务。",
+  "client.paused": "Docker 已在「设置 → 扩展」中暂停。",
+  "client.serviceFailed": "Docker 服务已停止，下次刷新时会重新启动。",
+  "client.unreachable": "无法连接 Docker 服务。",
+  "client.answer": "Docker 服务返回了 {status}。",
+  "client.unexpected": "Docker 服务返回了无法识别的响应。",
+  "client.somethingWrong": "出错了。",
+  "client.itFailed": "执行失败。",
+  "jobs.stackUp": "{name} 已启动",
+  "jobs.stackDown": "{name} 已停止",
+  "jobs.stackStopped": "已停止 {name}",
+  "jobs.stackRestarted": "已重启 {name}",
+  "jobs.pulled": "已拉取 {name}",
+  "jobs.freed": "已释放 {value}",
+  "jobs.nothingCleaned": "没有需要清理的内容",
+  "jobs.engineStarted": "{name} 已启动",
+  "jobs.failed": "{label} 失败：{last}",
+  "format.seconds": "秒",
+  "format.minutes": "{count} 分钟",
+  "format.hours": "{count} 小时",
+  "format.days": "{count} 天",
+  "format.justNow": "刚刚",
+  "format.ago": "{span}前",
+  "format.plural.container": "{count} 个容器",
+  "format.plural.unusedImage": "{count} 个未使用的镜像",
+  "format.plural.unusedVolume": "{count} 个未使用的卷",
+  "format.plural.stoppedContainer": "{count} 个已停止的容器",
+  "stacks.composeFile": "compose 文件",
+  "stacks.notUp": "{file} · 未运行",
+  "stacks.notUpNoCompose": "{file} · 未运行 · 安装 Docker Compose 后可启动",
+  "state.justStarted": "刚启动",
+  "state.up": "运行 {span}",
+  "state.running": "运行中",
+  "state.restarting": "重启中 · 已重启 {count} 次",
+  "state.restartingPlain": "重启中",
+  "state.paused": "已暂停",
+  "state.created": "已创建，尚未启动",
+  "state.removing": "正在移除",
+  "state.exited": "已退出（{code}）",
+  "state.oom": "内存不足",
+  "state.restarts": "已重启 {count} 次",
+  "state.readOnly": "（只读）",
+  "state.volume": "卷 {name}",
+  "state.exitedAgo": "{code} {when}",
+  "health.healthy": "健康",
+  "health.unhealthy": "异常",
+  "health.starting": "启动中",
+  "panel.connecting": "正在连接 Docker…",
+  "panel.home.thisProject": "此项目",
+  "panel.home.otherStacks": "其他栈",
+  "panel.home.containers": "容器",
+  "panel.home.noContainers": "还没有容器。用 docker run 或 docker compose up 启动一个，它会出现在这里。",
+  "panel.home.storage": "存储",
+  "panel.home.storageHint": "镜像、卷、网络与磁盘空间",
+  "panel.home.cpuColumn": "CPU",
+  "panel.home.memoryColumn": "内存",
+  "panel.home.context": "上下文 {name}",
+  "panel.home.containerCount": "{count} 个容器，{running} 个运行中",
+  "panel.home.reclaimable": "{value} 可回收",
+  "panel.home.stackNotUp": "未启动",
+  "panel.home.stackRunning": "{count} 运行中",
+  "panel.home.stackStopped": "已停",
+  "panel.home.stackPartial": "{running}/{total} 运行中",
+  "panel.home.readingLogs": "正在读取日志…",
+  "panel.home.diagnosisSource": "由小模型根据最近日志生成",
+  "panel.row.portOpen": "打开 {url}（容器端口 {port}）",
+  "panel.row.diagPending": "正在读取日志…",
+  "panel.stack.takeDown": "停止 {project}？",
+  "panel.stack.stopQuestion": "停止 {project}？",
+  "panel.container.backTitle": "所有容器",
+  "panel.container.removed": "此容器已被移除。",
+  "panel.container.stopQuestion": "停止 {name}？",
+  "panel.container.removeQuestion": "移除 {name}？",
+  "panel.engine.notInstalled": "未安装 Docker",
+  "panel.engine.noCli": "此机器上没有 docker 命令，或它不在 OpenChamber 使用的 PATH 中。",
+  "panel.engine.starting": "正在启动 {name}…",
+  "panel.engine.startingHint": "可能需要一分钟。Docker 响应后容器会立即出现在这里。",
+  "panel.engine.notRunning": "{name} 未运行",
+  "panel.engine.noDaemon": "docker 命令无法连接守护进程。",
+  "panel.engine.startHint": "启动后容器会显示在这里。",
+  "panel.engine.footnote": "面板每隔几秒会再检查一次。",
+  "panel.engine.startButton": "启动 {name}",
+  "storage.title": "存储",
+  "storage.subtitle": "Docker 在此机器上占用的磁盘空间",
+  "storage.reading": "正在读取磁盘占用…可能需要几秒。",
+  "storage.category.images": "镜像",
+  "storage.category.buildCache": "构建缓存",
+  "storage.category.volumes": "卷",
+  "storage.category.stoppedContainers": "已停止的容器",
+  "storage.cleanupImages": "移除 {count} 个未使用的镜像？",
+  "storage.cleanupVolumes": "删除 {count} 个未使用的卷及其数据？",
+  "storage.cleanupContainers": "移除 {count} 个已停止的容器？",
+  "storage.cleanupCache": "清空构建缓存？",
+  "storage.disk": "磁盘",
+  "storage.free": "{value} 空闲",
+  "storage.canBeFreed": "{value} 可回收。每项清理都会先确认。",
+  "storage.nothingToClean": "无需清理。",
+  "storage.imagePlaceholder": "要拉取的镜像，例如 postgres:17",
+  "storage.removing": "正在移除…",
+  "storage.inUse": "使用中",
+  "storage.removeQuestion": "移除 {name}？",
+  "storage.deleteQuestion": "删除 {name} 及其数据？",
+  "storage.untagged": "（无标签）",
+  "storage.anonymous": "匿名",
+  "storage.from": "来自 {project}",
+  "storage.unused": " · {count} 个未使用",
+  "storage.noVolumes": "没有卷。",
+  "storage.onlyBuiltIn": "只有 Docker 自带的 bridge、host 和 none。",
+  "storage.list.images": "镜像",
+  "storage.list.volumes": "卷",
+  "storage.list.networks": "网络",
+  "inside.notRunning": "启动容器后才能{what}。",
+  "inside.whatFiles": "浏览其文件",
+  "inside.whatShell": "在其中执行命令",
+  "inside.onlyHidden": "这里只有隐藏文件。",
+  "inside.emptyFolder": "此文件夹为空。",
+  "inside.firstEntries": "仅显示前 1000 条。",
+  "inside.reading": "读取中…",
+  "inside.binaryFile": "这是一个 {size} 字节{more}的二进制文件，这里只能打开文本文件。",
+  "inside.orMore": "以上",
+  "inside.first512": "仅显示前 512 KB。",
+  "inside.lines": "{count} 行",
+  "inside.shellIntro": "每条命令通过 sh -c 独立执行，工作目录沿用上一条命令结束时的位置。不支持交互：没有编辑器，也没有提示，最长 18 秒。",
+  "inside.commandPlaceholder": "命令",
+  "inside.showSecret": "显示",
+  "inside.overview": "概览",
+  "inside.ports": "端口",
+  "inside.networks": "网络",
+  "inside.mounts": "挂载",
+  "inside.environment": "环境变量",
+  "inside.labels": "标签",
+  "inspect.image": "镜像",
+  "inspect.id": "ID",
+  "inspect.created": "创建时间",
+  "inspect.command": "命令",
+  "inspect.entrypoint": "入口点",
+  "inspect.workingDir": "工作目录",
+  "inspect.user": "用户",
+  "inspect.restart": "重启",
+  "inspect.restarts": " · 已重启 {count} 次",
+  "logs.filterPlaceholder": "过滤行",
+  "logs.status": "{of}{count} 行{liveFlag}{olderFlag}",
+  "logs.of": "{shown}/{count} 匹配，",
+  "logs.following": " · 实时跟踪",
+  "logs.olderCut": " · 更早的行已截断",
+  "logs.reading": "正在读取日志…",
+  "logs.noMatch": "没有匹配的行。",
+  "logs.nothing": "暂无日志。",
+  "status.engineStarting": "正在启动 {name}…",
+  "status.engineNotInstalled": "未安装 Docker。",
+  "status.engineNotRunning": "{name} 未运行。",
+  "status.empty": "此项目没有 Compose 文件或容器。",
+  "status.jobFailed": "{label} 失败：{last}",
+  "status.jobInFlight": "{label}…",
+  "status.more": "另有 {count} 项，见 Docker 面板",
+  "status.startEngine": "启动 {name}",
+  "status.reading": "读取中…",
+  "status.portOpen": "打开 {url}",
+  "service.present.start": "正在启动",
+  "service.present.stop": "正在停止",
+  "service.present.restart": "正在重启",
+  "service.present.pause": "正在暂停",
+  "service.present.resume": "正在恢复",
+  "service.present.remove": "正在移除",
+  "service.present.takingDown": "正在停止",
+  "service.job.container": "{action} {name}",
+  "service.job.stack": "{action} {name}",
+  "service.job.pulling": "正在拉取 {name}",
+  "service.job.removing": "正在移除 {name}",
+  "service.job.starting": "正在启动 {name}",
+  "service.prune.images": "正在移除未使用的镜像",
+  "service.prune.buildCache": "正在清空构建缓存",
+  "service.prune.volumes": "正在移除未使用的卷",
+  "service.prune.containers": "正在移除已停止的容器"
+};
+var t = (key, fallback, params) => {
+  const text = language === "zh-CN" ? ZH_CN[key] ?? fallback : fallback;
+  if (!params)
+    return text;
+  return text.replace(/\{(\w+)\}/g, (match, name) => params[name] === undefined ? match : String(params[name]));
+};
+
 // src/service/actions.ts
 var MINUTE = 60000;
 var CONTAINER_ACTIONS = ["start", "stop", "restart", "pause", "unpause", "remove"];
 var PRESENT = {
-  start: "Starting",
-  stop: "Stopping",
-  restart: "Restarting",
-  pause: "Pausing",
-  unpause: "Resuming",
-  remove: "Removing"
+  start: ["service.present.start", "Starting"],
+  stop: ["service.present.stop", "Stopping"],
+  restart: ["service.present.restart", "Restarting"],
+  pause: ["service.present.pause", "Pausing"],
+  unpause: ["service.present.resume", "Resuming"],
+  remove: ["service.present.remove", "Removing"]
 };
 var containerAction = (monitor, id, action) => {
   const row = monitor.container(id);
   if (!row || !isContainerRef(row.id))
     throw new AnswerError(404, "This container is gone.");
   const argv = action === "remove" ? ["docker", "rm", "-f", "--", row.id] : ["docker", action, "--", row.id];
+  const [key, fallback] = PRESENT[action];
   return startJob({
     kind: "container",
     target: row.id,
     action,
-    label: `${PRESENT[action]} ${row.name}`,
+    label: t("service.job.container", `${fallback} ${row.name}`, { action: t(key, fallback), name: row.name }),
     steps: [{ argv }],
     timeoutMs: 3 * MINUTE,
     onDone: () => {
@@ -738,17 +964,18 @@ var containerAction = (monitor, id, action) => {
 };
 var STACK_ACTIONS = ["up", "down", "restart", "stop", "start"];
 var STACK_PRESENT = {
-  up: "Starting",
-  down: "Taking down",
-  restart: "Restarting",
-  stop: "Stopping",
-  start: "Starting"
+  up: ["service.present.start", "Starting"],
+  down: ["service.present.takingDown", "Taking down"],
+  restart: ["service.present.restart", "Restarting"],
+  stop: ["service.present.stop", "Stopping"],
+  start: ["service.present.start", "Starting"]
 };
 var stackAction = async (monitor, request) => {
   const { action, project } = request;
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(project))
     throw new AnswerError(400, "That is not a Compose project name.");
-  const label = `${STACK_PRESENT[action]} ${project}`;
+  const [presentKey, present] = STACK_PRESENT[action];
+  const label = t("service.job.stack", `${present} ${project}`, { action: t(presentKey, present), name: project });
   const members = (await monitor.snapshot(null)).containers.filter((row) => row.compose?.project === project);
   const compose = await monitor.composeCommand();
   const done = () => {
@@ -799,7 +1026,7 @@ var pullImage = (monitor, ref) => {
     kind: "pull",
     target: clean,
     action: "pull",
-    label: `Pulling ${clean}`,
+    label: t("service.job.pulling", "Pulling {name}", { name: clean }),
     steps: [{ argv: ["docker", "pull", clean] }],
     timeoutMs: 20 * MINUTE,
     onDone: () => {
@@ -809,16 +1036,16 @@ var pullImage = (monitor, ref) => {
   });
 };
 var PRUNE = {
-  images: { argv: ["docker", "image", "prune", "-a", "-f"], label: "Removing unused images" },
-  "build-cache": { argv: ["docker", "builder", "prune", "-a", "-f"], label: "Clearing the build cache" },
-  volumes: { argv: ["docker", "volume", "prune", "-a", "-f"], label: "Removing unused volumes" },
-  containers: { argv: ["docker", "container", "prune", "-f"], label: "Removing stopped containers" }
+  images: { argv: ["docker", "image", "prune", "-a", "-f"], label: "Removing unused images", key: "service.prune.images" },
+  "build-cache": { argv: ["docker", "builder", "prune", "-a", "-f"], label: "Clearing the build cache", key: "service.prune.buildCache" },
+  volumes: { argv: ["docker", "volume", "prune", "-a", "-f"], label: "Removing unused volumes", key: "service.prune.volumes" },
+  containers: { argv: ["docker", "container", "prune", "-f"], label: "Removing stopped containers", key: "service.prune.containers" }
 };
 var prune2 = (monitor, kind) => startJob({
   kind: "prune",
   target: kind,
   action: kind,
-  label: PRUNE[kind].label,
+  label: t(PRUNE[kind].key, PRUNE[kind].label),
   steps: [{ argv: PRUNE[kind].argv }],
   timeoutMs: 15 * MINUTE,
   onDone: () => {
@@ -833,7 +1060,7 @@ var removeResource = (kind, ref, name) => {
     kind: "remove",
     target: `${kind}:${ref}`,
     action: kind,
-    label: `Removing ${name}`,
+    label: t("service.job.removing", "Removing {name}", { name }),
     steps: [{ argv: ["docker", kind, "rm", "--", ref] }],
     timeoutMs: 2 * MINUTE,
     onDone: forgetStorage
@@ -845,9 +1072,9 @@ var startEngine = (monitor, name) => {
     throw new AnswerError(409, `This panel can't start ${name}; start it yourself.`);
   return startJob({
     kind: "engine",
-    target: "engine",
+    target: name,
     action: "start",
-    label: `Starting ${name}`,
+    label: t("service.job.starting", "Starting {name}", { name }),
     steps: [{ argv }],
     timeoutMs: 10 * MINUTE,
     onDone: () => monitor.recheckEngine()
@@ -1246,6 +1473,7 @@ var projectInfo = (directory) => {
 // src/shared/format.ts
 var locale = "en";
 var setLocale = (next) => {
+  setLanguage(next);
   try {
     locale = Intl.NumberFormat.supportedLocalesOf(next)[0] ?? "en";
   } catch {
@@ -1280,12 +1508,24 @@ var span = (ms) => {
     return `${hours} h`;
   return `${Math.floor(hours / 24)} days`;
 };
+var localSpan = (raw) => {
+  if (raw === "seconds")
+    return t("format.seconds", "seconds");
+  const [count, unit] = raw.split(" ");
+  if (!count || !unit)
+    return raw;
+  if (unit === "min")
+    return t("format.minutes", "{count} min", { count });
+  if (unit === "h")
+    return t("format.hours", "{count} h", { count });
+  return t("format.days", "{count} days", { count });
+};
 var ago = (iso, now = Date.now()) => {
   const at = iso ? Date.parse(iso) : Number.NaN;
   if (!Number.isFinite(at))
     return "";
   const value = span(now - at);
-  return value === "seconds" ? "just now" : `${value} ago`;
+  return value === "seconds" ? t("format.justNow", "just now") : t("format.ago", "{span} ago", { span: localSpan(value) });
 };
 var since = (iso, now = Date.now()) => {
   const at = iso ? Date.parse(iso) : Number.NaN;
@@ -1349,8 +1589,8 @@ var groupContainers = (containers, project) => {
   };
 };
 var notUpLine = (stack, compose) => {
-  const file = stack.configFiles[0]?.split("/").pop() || "compose file";
-  return compose ? `${file} · not running` : `${file} · not running · install Docker Compose to start it`;
+  const file = stack.configFiles[0]?.split("/").pop() || t("stacks.composeFile", "compose file");
+  return compose ? t("stacks.notUp", "{file} · not running", { file }) : t("stacks.notUpNoCompose", "{file} · not running · install Docker Compose to start it", { file });
 };
 var label = (row) => row.compose?.service || row.name;
 var STOP_CODES = new Set([0, 130, 137, 143]);
@@ -1370,21 +1610,21 @@ var stateLine = (row, now = Date.now()) => {
     case "running": {
       const up = since(row.startedAt, now);
       if (up === "seconds")
-        return "just started";
-      return up ? `up ${up}` : "running";
+        return t("state.justStarted", "just started");
+      return up ? t("state.up", "up {span}", { span: localSpan(up) }) : t("state.running", "running");
     }
     case "restarting":
-      return row.restartCount > 0 ? `restarting · ${row.restartCount} restarts` : "restarting";
+      return row.restartCount > 0 ? t("state.restarting", "restarting · {count} restarts", { count: row.restartCount }) : t("state.restartingPlain", "restarting");
     case "paused":
-      return "paused";
+      return t("state.paused", "paused");
     case "created":
-      return "created, never started";
+      return t("state.created", "created, never started");
     case "removing":
-      return "being removed";
+      return t("state.removing", "being removed");
     default: {
       const when = ago(row.finishedAt, now);
-      const code = row.oomKilled ? "out of memory" : `exited (${row.exitCode ?? "?"})`;
-      return when ? `${code} ${when}` : code;
+      const code = row.oomKilled ? t("state.oom", "out of memory") : t("state.exited", "exited ({code})", { code: row.exitCode ?? "?" });
+      return when ? t("state.exitedAgo", "{code} {when}", { code, when }) : code;
     }
   }
 };
@@ -1403,18 +1643,18 @@ var stackJob = (snapshot, stack, state) => snapshot.jobs.find((job) => job.kind 
 var controlsFor = (snapshot, stack) => {
   const { engine } = snapshot;
   if (!engine.running) {
-    return engine.start?.canRun && !engine.starting ? [{ kind: "button", id: "start-engine", label: `Start ${engine.name}` }] : [];
+    return engine.start?.canRun && !engine.starting ? [{ kind: "button", id: "start-engine", label: t("status.startEngine", "Start {name}", { name: engine.name }) }] : [];
   }
   if (!stack)
     return [];
   const busy = Boolean(stackJob(snapshot, stack, "running"));
   const compose = Boolean(snapshot.compose);
   if (stack.running === 0) {
-    return compose || stack.containers.length > 0 ? [{ kind: "button", id: "up", label: "Up", disabled: busy }] : [];
+    return compose || stack.containers.length > 0 ? [{ kind: "button", id: "up", label: t("action.up", "Up"), disabled: busy }] : [];
   }
   return [
-    { kind: "button", id: "restart", label: "Restart", disabled: busy },
-    { kind: "button", id: compose ? "down" : "stop", label: compose ? "Down" : "Stop", disabled: busy }
+    { kind: "button", id: "restart", label: t("action.restart", "Restart"), disabled: busy },
+    { kind: "button", id: compose ? "down" : "stop", label: compose ? t("action.down", "Down") : t("action.stop", "Stop"), disabled: busy }
   ];
 };
 var failureNote = (snapshot, stack) => {
@@ -1422,24 +1662,29 @@ var failureNote = (snapshot, stack) => {
   if (!failed)
     return null;
   const last = failed.output.split(`
-`).map((text) => text.trim()).filter(Boolean).pop() ?? "It failed.";
-  return { kind: "note", id: "job-failed", text: `${failed.label} failed: ${last}`, tone: "error" };
+`).map((text) => text.trim()).filter(Boolean).pop() ?? t("client.itFailed", "It failed.");
+  return {
+    kind: "note",
+    id: "job-failed",
+    text: t("status.jobFailed", "{label} failed: {last}", { label: failed.label, last }),
+    tone: "error"
+  };
 };
 var statusView = (snapshot, locale, now = Date.now()) => {
   setLocale(locale);
   const { engine } = snapshot;
   if (!engine.running) {
-    const text = engine.starting ? `Starting ${engine.name}…` : engine.cliMissing ? "Docker isn't installed." : `${engine.name} isn't running.`;
+    const text = engine.starting ? t("status.engineStarting", "Starting {name}…", { name: engine.name }) : engine.cliMissing ? t("status.engineNotInstalled", "Docker isn't installed.") : t("status.engineNotRunning", "{name} isn't running.", { name: engine.name });
     return { rows: [{ kind: "note", id: "engine", text }], controls: controlsFor(snapshot, null) };
   }
   const stack = projectStack(snapshot);
   if (!stack) {
-    return { rows: [{ kind: "note", id: "empty", text: "No Compose file or containers for this project." }], controls: [] };
+    return { rows: [{ kind: "note", id: "empty", text: t("status.empty", "No Compose file or containers for this project.") }], controls: [] };
   }
   const rows = [];
   const running = stackJob(snapshot, stack, "running");
   if (running)
-    rows.push({ kind: "note", id: "job", text: `${running.label}…` });
+    rows.push({ kind: "note", id: "job", text: t("status.jobInFlight", "{label}…", { label: running.label }) });
   const failed = failureNote(snapshot, stack);
   if (failed)
     rows.push(failed);
@@ -1462,7 +1707,11 @@ var statusView = (snapshot, locale, now = Date.now()) => {
     });
   }
   if (stack.containers.length > SHOWN) {
-    rows.push({ kind: "note", id: "more", text: `+${stack.containers.length - SHOWN} more in the Docker panel` });
+    rows.push({
+      kind: "note",
+      id: "more",
+      text: t("status.more", "+{count} more in the Docker panel", { count: stack.containers.length - SHOWN })
+    });
   }
   return { rows, controls: controlsFor(snapshot, stack) };
 };
@@ -1519,6 +1768,9 @@ var needsEngine = async (wantStats = false) => {
     throw new AnswerError(503, `${snapshot.engine.name} isn't running.`);
 };
 var route = async ({ method, path, query, body }) => {
+  const locale = query.get("locale");
+  if (locale)
+    setLocale(locale);
   const [first, second, third, fourth] = path;
   if (method === "GET" && first === "snapshot") {
     await monitor.touch(query.get("stats") === "1");

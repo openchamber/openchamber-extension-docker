@@ -1,7 +1,10 @@
 // Numbers and times, shared by every frame.
+import { setLanguage, t } from './i18n.ts';
+
 let locale = 'en';
 /** A tag Intl does not know (`en_US`) falls back to English instead of throwing on every number. */
 export const setLocale = (next: string): void => {
+  setLanguage(next);
   try {
     locale = Intl.NumberFormat.supportedLocalesOf(next)[0] ?? 'en';
   } catch {
@@ -56,15 +59,27 @@ const span = (ms: number): string => {
   return `${Math.floor(hours / 24)} days`;
 };
 
+/** `span` stays English so callers can compare its tokens; this is the same span in the app's language. */
+export const localSpan = (raw: string): string => {
+  if (raw === 'seconds') return t('format.seconds', 'seconds');
+  const [count, unit] = raw.split(' ');
+  if (!count || !unit) return raw;
+  if (unit === 'min') return t('format.minutes', '{count} min', { count });
+  if (unit === 'h') return t('format.hours', '{count} h', { count });
+  return t('format.days', '{count} days', { count });
+};
+
 /** "2 min ago", from an RFC 3339 time. */
 export const ago = (iso: string | null, now = Date.now()): string => {
   const at = iso ? Date.parse(iso) : Number.NaN;
   if (!Number.isFinite(at)) return '';
   const value = span(now - at);
-  return value === 'seconds' ? 'just now' : `${value} ago`;
+  return value === 'seconds'
+    ? t('format.justNow', 'just now')
+    : t('format.ago', '{span} ago', { span: localSpan(value) });
 };
 
-/** "2 h", how long since an RFC 3339 time. */
+/** "2 h", how long since an RFC 3339 time. English tokens; localSpan() translates for display. */
 export const since = (iso: string | null, now = Date.now()): string => {
   const at = iso ? Date.parse(iso) : Number.NaN;
   return Number.isFinite(at) ? span(now - at) : '';

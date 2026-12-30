@@ -1,6 +1,7 @@
 // The Files, Shell and Inspect tabs of a container.
 import { getJson, messageOf, postJob, postJson } from '../shared/client.ts';
 import { el, textButton } from '../shared/dom.ts';
+import { t } from '../shared/i18n.ts';
 import { portUrl } from '../shared/stacks.ts';
 import type { Container, ExecAnswer, FsFile, FsListing, InspectAnswer } from '../shared/types.ts';
 import type { App } from './app.ts';
@@ -14,9 +15,11 @@ export type TabView = {
   refresh?: (row: Container) => void;
 };
 
-const notRunning = (app: App, row: Container, what: string): HTMLElement => el('div', 'message', '', [
-  el('span', '', `Start the container to ${what}.`),
-  textButton('Start', () => app.run(() => postJob(app.host, `/containers/${row.id}/start`)), 'primary'),
+const notRunning = (app: App, row: Container, what: 'files' | 'shell'): HTMLElement => el('div', 'message', '', [
+  el('span', '', t('inside.notRunning', 'Start the container to {what}.', {
+    what: what === 'files' ? t('inside.whatFiles', 'browse its files') : t('inside.whatShell', 'run commands in it'),
+  })),
+  textButton(t('action.start', 'Start'), () => app.run(() => postJob(app.host, `/containers/${row.id}/start`)), 'primary'),
 ]);
 
 // ----- Files -----
@@ -26,9 +29,9 @@ export const createFilesTab = (app: App, getContainer: () => Container): TabView
   let showHidden = app.prefs.get<boolean>('files-hidden', true);
   let generation = 0;
   const crumbs = el('div', 'crumbs');
-  const hiddenToggle = el('button', 'toggle', 'Hidden');
+  const hiddenToggle = el('button', 'toggle', t('action.hidden', 'Hidden'));
   hiddenToggle.type = 'button';
-  const copyPath = textButton('Copy path', () => app.copy(path, 'Path copied'));
+  const copyPath = textButton(t('action.copyPath', 'Copy path'), () => app.copy(path, t('toast.pathCopied', 'Path copied')));
   const toolbar = el('div', 'toolbar', '', [el('span', 'grow', '', [crumbs]), hiddenToggle, copyPath]);
   const body = el('div', 'files');
   const element = el('div', 'tab-body', '', [toolbar, body]);
@@ -67,21 +70,21 @@ export const createFilesTab = (app: App, getContainer: () => Container): TabView
       row.addEventListener('click', () => void (entry.type === 'file' ? openFile(target) : go(target)));
       return row;
     });
-    if (rows.length === 0) body.replaceChildren(el('div', 'message', listing.entries.length > 0 ? 'Only hidden files here.' : 'This folder is empty.'));
+    if (rows.length === 0) body.replaceChildren(el('div', 'message', listing.entries.length > 0 ? t('inside.onlyHidden', 'Only hidden files here.') : t('inside.emptyFolder', 'This folder is empty.')));
     else body.replaceChildren(...rows);
-    if (listing.truncated) body.append(el('div', 'muted', 'Showing the first 1000 entries.'));
+    if (listing.truncated) body.append(el('div', 'muted', t('inside.firstEntries', 'Showing the first 1000 entries.')));
   };
 
   const go = async (target: string): Promise<void> => {
     const row = getContainer();
     if (row.state !== 'running') {
-      body.replaceChildren(notRunning(app, row, 'browse its files'));
+      body.replaceChildren(notRunning(app, row, 'files'));
       return;
     }
     const mine = ++generation;
     path = target;
     paintCrumbs();
-    body.replaceChildren(el('div', 'message', 'Reading…'));
+    body.replaceChildren(el('div', 'message', t('inside.reading', 'Reading…')));
     try {
       const answer = await getJson<FsListing>(app.host, `/containers/${row.id}/fs`, { path: target });
       if (mine !== generation) return;
@@ -103,17 +106,22 @@ export const createFilesTab = (app: App, getContainer: () => Container): TabView
     const mine = ++generation;
     path = target;
     paintCrumbs();
-    body.replaceChildren(el('div', 'message', 'Reading…'));
+    body.replaceChildren(el('div', 'message', t('inside.reading', 'Reading…')));
     try {
       const file = await getJson<FsFile>(app.host, `/containers/${row.id}/fs/file`, { path: target });
       if (mine !== generation) return;
       if (file.binary || file.content === null) {
-        body.replaceChildren(el('div', 'message', `A binary file of ${file.size} bytes${file.truncated ? ' or more' : ''}. Only text files open here.`));
+        body.replaceChildren(el('div', 'message', t('inside.binaryFile', 'A binary file of {size} bytes{more}. Only text files open here.', {
+          size: file.size,
+          more: file.truncated ? t('inside.orMore', ' or more') : '',
+        })));
         return;
       }
       const pre = el('pre', 'code wrap', file.content);
-      const copy = textButton('Copy contents', () => app.copy(file.content ?? '', 'File copied'));
-      const note = el('div', 'foot', '', [el('span', 'grow', file.truncated ? 'Showing the first 512 KB.' : `${file.content.split('\n').length} lines`), copy]);
+      const copy = textButton(t('action.copyContents', 'Copy contents'), () => app.copy(file.content ?? '', t('toast.fileCopied', 'File copied')));
+      const note = el('div', 'foot', '', [el('span', 'grow', file.truncated
+        ? t('inside.first512', 'Showing the first 512 KB.')
+        : t('inside.lines', '{count} lines', { count: file.content.split('\n').length })), copy]);
       body.replaceChildren(pre, note);
     } catch (failure) {
       if (mine !== generation) return;
@@ -144,7 +152,7 @@ export const createFilesTab = (app: App, getContainer: () => Container): TabView
     },
     refresh: (row) => {
       if (row.state === 'running' && !listing) void go(path);
-      if (row.state !== 'running') body.replaceChildren(notRunning(app, row, 'browse its files'));
+      if (row.state !== 'running') body.replaceChildren(notRunning(app, row, 'files'));
     },
   };
 };
@@ -160,12 +168,12 @@ export const createShellTab = (app: App, getContainer: () => Container): TabView
   let historyAt = -1;
   const transcript = el('div', 'shell');
   // How the shell works, until the first command shows it.
-  const intro = el('div', 'muted', 'Each command runs on its own with sh -c, in the folder the last one left. Nothing interactive: no editors, no prompts, 18 seconds at most.');
+  const intro = el('div', 'muted', t('inside.shellIntro', 'Each command runs on its own with sh -c, in the folder the last one left. Nothing interactive: no editors, no prompts, 18 seconds at most.'));
   transcript.append(intro);
   const presets = el('div', 'presets');
   const cwdLabel = el('span', 'cwd');
   const input = el('input', 'field mono');
-  input.placeholder = 'Command';
+  input.placeholder = t('inside.commandPlaceholder', 'Command');
   input.spellcheck = false;
   input.autocapitalize = 'off';
   const prompt = el('form', 'prompt', '', [cwdLabel, input]);
@@ -230,7 +238,7 @@ export const createShellTab = (app: App, getContainer: () => Container): TabView
     prompt.hidden = !up;
     presets.hidden = !up;
     const blocker = transcript.querySelector('.message');
-    if (!up && !blocker) transcript.append(notRunning(app, row, 'run commands in it'));
+    if (!up && !blocker) transcript.append(notRunning(app, row, 'shell'));
     if (up && blocker) blocker.remove();
   };
 
@@ -274,19 +282,19 @@ export const createInspectTab = (app: App, getContainer: () => Container): TabVi
 
   const paint = (info: InspectAnswer): void => {
     const overview = kv([
-      ['Image', info.image],
-      ['Id', info.id.slice(0, 12)],
-      ['Created', new Date(info.createdAt).toLocaleString()],
-      ['Command', info.command],
-      ['Entrypoint', info.entrypoint],
-      ['Working dir', info.workingDir],
-      ['User', info.user || 'root'],
-      ['Restart', `${info.restartPolicy}${info.restartCount > 0 ? ` · ${info.restartCount} restarts` : ''}`],
+      [t('inspect.image', 'Image'), info.image],
+      [t('inspect.id', 'Id'), info.id.slice(0, 12)],
+      [t('inspect.created', 'Created'), new Date(info.createdAt).toLocaleString()],
+      [t('inspect.command', 'Command'), info.command],
+      [t('inspect.entrypoint', 'Entrypoint'), info.entrypoint],
+      [t('inspect.workingDir', 'Working dir'), info.workingDir],
+      [t('inspect.user', 'User'), info.user || 'root'],
+      [t('inspect.restart', 'Restart'), `${info.restartPolicy}${info.restartCount > 0 ? t('inspect.restarts', ' · {count} restarts', { count: info.restartCount }) : ''}`],
     ]);
-    const copyJson = textButton('Copy JSON', () => app.copy(JSON.stringify(info.raw, null, 2), 'Inspect JSON copied'));
-    const parts: HTMLElement[] = [el('div', 'toolbar', '', [el('span', 'grow'), copyJson]), section('Overview', overview)];
+    const copyJson = textButton(t('action.copyJson', 'Copy JSON'), () => app.copy(JSON.stringify(info.raw, null, 2), t('toast.inspectJsonCopied', 'Inspect JSON copied')));
+    const parts: HTMLElement[] = [el('div', 'toolbar', '', [el('span', 'grow'), copyJson]), section(t('inside.overview', 'Overview'), overview)];
     if (info.ports.length > 0) {
-      parts.push(section('Ports', kv(info.ports.map((port) => {
+      parts.push(section(t('inside.ports', 'Ports'), kv(info.ports.map((port) => {
         const value = el('span', 'v mono');
         const chip = el('button', port.protocol === 'tcp' ? 'port' : 'port plain', port.protocol === 'tcp' ? portUrl(port).replace(/^http:\/\//, '') : `${port.hostIp}:${port.hostPort}`);
         chip.type = 'button';
@@ -296,19 +304,19 @@ export const createInspectTab = (app: App, getContainer: () => Container): TabVi
       }))));
     }
     if (info.networks.length > 0) {
-      parts.push(section('Networks', kv(info.networks.map((network) => [network.name, [network.ip, ...network.aliases.slice(0, 3)].filter(Boolean).join(' · ')]), true)));
+      parts.push(section(t('inside.networks', 'Networks'), kv(info.networks.map((network) => [network.name, [network.ip, ...network.aliases.slice(0, 3)].filter(Boolean).join(' · ')]), true)));
     }
     if (info.mounts.length > 0) {
-      parts.push(section('Mounts', kv(info.mounts.map((mount) => [mount.destination, `${mount.type === 'volume' ? `volume ${mount.name}` : mount.source}${mount.rw ? '' : ' (read-only)'}`]), true)));
+      parts.push(section(t('inside.mounts', 'Mounts'), kv(info.mounts.map((mount) => [mount.destination, `${mount.type === 'volume' ? t('state.volume', 'volume {name}', { name: mount.name }) : mount.source}${mount.rw ? '' : t('state.readOnly', ' (read-only)')}`]), true)));
     }
     if (info.env.length > 0) {
-      parts.push(section('Environment', kv(info.env.map((line) => {
+      parts.push(section(t('inside.environment', 'Environment'), kv(info.env.map((line) => {
         const at = line.indexOf('=');
         const key = at < 0 ? line : line.slice(0, at);
         const value = at < 0 ? '' : line.slice(at + 1);
         if (!SECRET.test(key) || !value) return [key, value];
         // Looks like a secret: hidden until clicked.
-        const masked = el('span', 'v mono secret', '•••••• show');
+        const masked = el('span', 'v mono secret', `•••••• ${t('inside.showSecret', 'show')}`);
         masked.addEventListener('click', () => {
           masked.textContent = value;
           masked.classList.remove('secret');
@@ -317,13 +325,13 @@ export const createInspectTab = (app: App, getContainer: () => Container): TabVi
       }), true)));
     }
     const labels = Object.entries(info.labels).filter(([key]) => !key.startsWith('com.docker.compose.') && !key.startsWith('org.opencontainers.'));
-    if (labels.length > 0) parts.push(section('Labels', kv(labels, true)));
+    if (labels.length > 0) parts.push(section(t('inside.labels', 'Labels'), kv(labels, true)));
     body.replaceChildren(...parts);
   };
 
   const load = async (): Promise<void> => {
     const mine = ++generation;
-    if (!body.firstChild) body.append(el('div', 'message', 'Reading…'));
+    if (!body.firstChild) body.append(el('div', 'message', t('inside.reading', 'Reading…')));
     try {
       const info = await getJson<InspectAnswer>(app.host, `/containers/${getContainer().id}/inspect`);
       if (mine === generation) paint(info);

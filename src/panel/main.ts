@@ -5,16 +5,17 @@ import { connectHost, isGuestAttachItem, type HostReadyContext } from '@opencham
 import { applyHostReady } from '@openchamber/sdk/ui';
 
 import { isDockerChipData } from '../shared/chip.ts';
-import { FAILURE_TEXT, failureOf, fetchSnapshot, getJson, isOnScreen, messageOf, onShown, type Failure } from '../shared/client.ts';
+import { failureText, failureOf, fetchSnapshot, getJson, isOnScreen, messageOf, onShown, type Failure } from '../shared/client.ts';
 import { el } from '../shared/dom.ts';
 import { setLocale } from '../shared/format.ts';
+import { t } from '../shared/i18n.ts';
 import { BASE_STYLE, PANEL_STYLE } from '../shared/style.ts';
 import type { Incident, Job, Snapshot } from '../shared/types.ts';
 import type { App, Prefs, Tab } from './app.ts';
 import { createContainerView, type ContainerView } from './container.ts';
 import { Diagnoses } from './diagnosis.ts';
-import { createEngineView } from './engine.ts';
-import { createHome, storageSummary } from './home.ts';
+import { createEngineView, type EngineView } from './engine.ts';
+import { createHome, storageSummary, type HomeView } from './home.ts';
 import { doneMessage } from './jobs.ts';
 import { createStorage, type StorageView } from './storage.ts';
 
@@ -68,7 +69,7 @@ const engineBanner = el('div', 'banner');
 engineBanner.hidden = true;
 
 const paintBanner = (): void => {
-  const text = failure ? FAILURE_TEXT[failure] : '';
+  const text = failure ? failureText(failure) : '';
   for (const node of [banner, engineBanner]) {
     node.hidden = !text;
     node.textContent = text;
@@ -116,9 +117,11 @@ const app: App = {
   },
 };
 
-const home = createHome(app, banner);
-const engineView = createEngineView(app, engineBanner, () => void poll());
-const loading = el('div', 'view', '', [el('div', 'message', 'Connecting to Docker…')]);
+// Views hold their labels, so a new language needs new views. `let` because
+// onReady can deliver a different locale after the first frame is built.
+let home: HomeView;
+let engineView: EngineView;
+let loading: HTMLElement;
 
 /** A chip or a link asked for a container before the first snapshot arrived. */
 let pendingOpen: { id: string; tab: Tab } | null = null;
@@ -158,6 +161,30 @@ const render = (): void => {
   if (root.firstElementChild !== next) root.replaceChildren(next);
 };
 
+/** Rebuilds the views in the current language, keeping the open container and its tab. */
+const rebuildViews = (): void => {
+  const tab = containerView?.tab() ?? 'logs';
+  const current = view;
+  containerView?.dispose();
+  storageView?.dispose();
+  containerView = null;
+  storageView = null;
+  home = createHome(app, banner);
+  engineView = createEngineView(app, engineBanner, () => void poll());
+  loading = el('div', 'view', '', [el('div', 'message', t('panel.connecting', 'Connecting to Docker…'))]);
+  if (current.kind === 'container') {
+    const row = app.container(current.id);
+    if (row) containerView = createContainerView(app, row, tab);
+    else view = { kind: 'home' };
+  } else if (current.kind === 'storage') {
+    storageView = createStorage(app, (total, reclaimable) => home.setStorageSummary(storageSummary(total, reclaimable)));
+  }
+  paintBanner();
+  render();
+};
+
+rebuildViews();
+
 // ----- Jobs -----
 
 /** Reports how this panel's jobs ended: failures with the command's output to copy, slow ones as done. */
@@ -170,8 +197,13 @@ const reportJobs = (jobs: Job[]): void => {
     if (!ownJobs.has(job.id)) continue;
     ownJobs.delete(job.id);
     if (job.state === 'failed') {
-      const last = job.output.split('\n').map((line) => line.trim()).filter(Boolean).pop() ?? 'It failed.';
-      void host.toast({ kind: 'error', message: `${job.label} failed: ${last}`, copy: job.output ? { text: job.output } : false, dismiss: true });
+      const last = job.output.split('\n').map((line) => line.trim()).filter(Boolean).pop() ?? t('client.itFailed', 'It failed.');
+      void host.toast({
+        kind: 'error',
+        message: t('jobs.failed', '{label} failed: {last}', { label: job.label, last }),
+        copy: job.output ? { text: job.output } : false,
+        dismiss: true,
+      });
     } else {
       const text = doneMessage(job);
       if (text) void host.toast({ kind: 'success', message: text });
@@ -228,6 +260,7 @@ const poll = async (): Promise<void> => {
 };
 
 let started = false;
+let language = 'en';
 const start = (): void => {
   if (started) return;
   started = true;
@@ -253,10 +286,22 @@ host.onDirectory((next) => {
 
 host.onReady((context: HostReadyContext) => {
   applyHostReady(context, document.documentElement);
-  setLocale(context.locale);
+  const next = context.locale ?? 'en';
+  setLocale(next);
   directory = context.directory;
-  if (started) return;
-  render();
+  if (started) {
+    // The app language can change while the panel is open. Views were built
+    // before this onReady, so rebuild them rather than translating the DOM.
+    if (language !== next) {
+      language = next;
+      rebuildViews();
+    }
+    return;
+  }
+  language = next;
+  // Views were built before onReady, at the default language; build them again
+  // now that the host has told us which one it wants.
+  rebuildViews();
   void (async () => {
     if (context.features?.deviceStorage === true) {
       deviceStorage = true;
